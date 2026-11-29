@@ -45,7 +45,7 @@ Smaller projects: [telephony_ai](https://github.com/25sarvesh2005/telephony_ai) 
 - **Tooling:** `Docker`, `GitHub Actions`, `Electron`
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/25sarvesh2005/25sarvesh2005/output/assets/farm-snake.svg" width="830" alt="My GitHub contribution graph as a pixel farm: a snake eats the crops. 923 contributions in the last year." />
+  <img src="https://raw.githubusercontent.com/25sarvesh2005/25sarvesh2005/output/assets/farm-snake.svg" width="830" alt="My GitHub contribution graph as a pixel farm: a snake eats the crops. 924 contributions in the last year." />
 </p>
 
 ## Contact

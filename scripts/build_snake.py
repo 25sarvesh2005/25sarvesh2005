@@ -226,7 +226,7 @@ SPRITES = {
         "..............",
         "..............",
     ],
-    # Seamless 90-degree snake corners aligned pixel-for-pixel with adjacent rotated straight segments:
+    # Aligned 90-degree snake corners matching rotated straight segments pixel-for-pixel:
     # TURN_LD: enters from LEFT (y=3..10: K,L,V,V,V,Z,Z,K), exits DOWN (x=3..10: K,Z,Z,V,V,V,L,K)
     "TURN_LD": [
         "..............",
