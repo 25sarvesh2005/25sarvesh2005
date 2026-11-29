@@ -1,0 +1,41 @@
+name: Build Pixel-Farm Contribution Snake
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-farm-snake:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Generate pixel-farm contribution SVG
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python scripts/build_snake.py --user 25sarvesh2005 --out /tmp/farm-snake.svg
+
+      - name: Force-push orphan output branch with single SVG
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tmpdir=$(mktemp -d)
+          mkdir -p "$tmpdir/assets"
+          cp /tmp/farm-snake.svg "$tmpdir/assets/farm-snake.svg"
+          cd "$tmpdir"
+          git init -b output
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/farm-snake.svg
+          git commit -m "chore(snake): update pixel-farm contribution chart"
+          git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" output:refs/heads/output

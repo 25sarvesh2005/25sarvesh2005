@@ -44,6 +44,10 @@ Smaller projects: [telephony_ai](https://github.com/25sarvesh2005/telephony_ai) 
 - **AI / data:** `PyTorch`, `SentenceTransformers`, `ChromaDB`, `RAG`
 - **Tooling:** `Docker`, `GitHub Actions`, `Electron`
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/25sarvesh2005/25sarvesh2005/output/assets/farm-snake.svg" width="830" alt="My GitHub contribution graph as a pixel farm: a snake eats the crops. 923 contributions in the last year." />
+</p>
+
 ## Contact
 
 Building something, hiring, or want to talk shop? [sarvesh.sh7890@gmail.com](mailto:sarvesh.sh7890@gmail.com)
