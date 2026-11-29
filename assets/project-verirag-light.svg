@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 198" width="380" height="198" role="img" aria-labelledby="vr-title vr-desc">
+  <title id="vr-title">VeriRAG</title>
+  <desc id="vr-desc">Dense + BM25, Reciprocal Rank Fusion, cross-encoder reranking, claim-level citations. Python, PyTorch, SentenceTransformers.</desc>
+  <defs>
+    <linearGradient id="vr-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f7f8fb"/>
+      <stop offset="100%" stop-color="#eef0f6"/>
+    </linearGradient>
+    <radialGradient id="vr-glow" cx="88%" cy="14%" r="55%">
+      <stop offset="0%" stop-color="#be185d" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#be185d" stop-opacity="0"/>
+    </radialGradient>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    </style>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="379" height="197" rx="18" fill="url(#vr-bg)" stroke="#d7dbe6" stroke-width="1"/>
+  <rect x="1" y="1" width="378" height="196" rx="17.5" fill="url(#vr-glow)"/>
+
+  <text x="26" y="47" class="sans" font-size="20" font-weight="700" fill="#14161f">VeriRAG</text>
+
+  <text x="26" y="78" class="sans" font-size="14.5" font-weight="400" fill="#4b5368">Dense + BM25, Reciprocal Rank</text>
+  <text x="26" y="99" class="sans" font-size="14.5" font-weight="400" fill="#4b5368">Fusion, cross-encoder reranking,</text>
+  <text x="26" y="120" class="sans" font-size="14.5" font-weight="400" fill="#4b5368">claim-level citations.</text>
+
+  <rect x="26" y="146" width="62" height="26" rx="8" fill="#e4e8f2"/>
+  <text x="57" y="163.5" text-anchor="middle" class="mono" font-size="13" font-weight="500" fill="#14161f">Python</text>
+
+  <rect x="96" y="146" width="70" height="26" rx="8" fill="#e4e8f2"/>
+  <text x="131" y="163.5" text-anchor="middle" class="mono" font-size="13" font-weight="500" fill="#14161f">PyTorch</text>
+
+  <rect x="174" y="146" width="174" height="26" rx="8" fill="#e4e8f2"/>
+  <text x="261" y="163.5" text-anchor="middle" class="mono" font-size="13" font-weight="500" fill="#14161f">SentenceTransformers</text>
+</svg>

@@ -1,5 +1,9 @@
 <p align="center">
-  <img src="./assets/banner.svg" width="830" alt="Systems &amp; AI builder. Sarvesh Sharma. Production spike hit main. Why didn't the ledger crash?" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/banner-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./assets/banner-light.svg" />
+    <img src="./assets/banner-light.svg" width="830" alt="Systems &amp; AI builder. Sarvesh Sharma. Production spike hit main. Why didn't the ledger crash?" />
+  </picture>
 </p>
 
 I build backend systems and applied AI tools in Python and TypeScript. I like the parts where things can go wrong: concurrent writes, untrusted code, and answers that need citations.
@@ -8,27 +12,51 @@ I build backend systems and applied AI tools in Python and TypeScript. I like th
 
 <p align="center">
   <a href="https://github.com/25sarvesh2005/WAREHOUSE-MANAGEMENT-SYSTEM">
-    <img src="./assets/project-whitfield-wms.svg" width="380" alt="Whitfield WMS (live): Multi-tenant inventory with double-entry ledger, PostgreSQL row locks, and voice intake. Python, FastAPI, React, PostgreSQL." />
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./assets/project-whitfield-wms-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="./assets/project-whitfield-wms-light.svg" />
+      <img src="./assets/project-whitfield-wms-light.svg" width="380" alt="Whitfield WMS (live): Multi-tenant inventory with double-entry ledger, PostgreSQL row locks, and voice intake. Python, FastAPI, React, PostgreSQL." />
+    </picture>
   </a>
   &nbsp;
   <a href="https://github.com/25sarvesh2005/REPO-Score">
-    <img src="./assets/project-reposcore.svg" width="380" alt="RepoScore: Grades repos on 10 dimensions using AST, Semgrep, and OSV in an isolated Docker sandbox. Python, FastAPI, Next.js, Docker." />
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./assets/project-reposcore-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="./assets/project-reposcore-light.svg" />
+      <img src="./assets/project-reposcore-light.svg" width="380" alt="RepoScore: Grades repos on 10 dimensions using AST, Semgrep, and OSV in an isolated Docker sandbox. Python, FastAPI, Next.js, Docker." />
+    </picture>
   </a>
   <br />
   <a href="https://github.com/25sarvesh2005/RevenueOS">
-    <img src="./assets/project-revenueos.svg" width="380" alt="RevenueOS: Star-schema ETL, Power BI (.pbit) generator with DAX, anomaly detection, and an Electron app. Python, Electron, FastAPI, PostgreSQL." />
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./assets/project-revenueos-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="./assets/project-revenueos-light.svg" />
+      <img src="./assets/project-revenueos-light.svg" width="380" alt="RevenueOS: Star-schema ETL, Power BI (.pbit) generator with DAX, anomaly detection, and an Electron app. Python, Electron, FastAPI, PostgreSQL." />
+    </picture>
   </a>
   &nbsp;
   <a href="https://github.com/25sarvesh2005/CityCareClinic">
-    <img src="./assets/project-citycareclinic.svg" width="380" alt="CityCareClinic: Multi-tenant clinic booking with React app, ChromaDB RAG, MCP server, and Telegram bot. Python, React, TanStack, MongoDB." />
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./assets/project-citycareclinic-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="./assets/project-citycareclinic-light.svg" />
+      <img src="./assets/project-citycareclinic-light.svg" width="380" alt="CityCareClinic: Multi-tenant clinic booking with React app, ChromaDB RAG, MCP server, and Telegram bot. Python, React, TanStack, MongoDB." />
+    </picture>
   </a>
   <br />
   <a href="https://github.com/25sarvesh2005/SMARTRIS">
-    <img src="./assets/project-smartris.svg" width="380" alt="SmartRIS (live): Simulator for reconfigurable intelligent surfaces and 6G beamforming. Python, FastAPI, React, TypeScript." />
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./assets/project-smartris-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="./assets/project-smartris-light.svg" />
+      <img src="./assets/project-smartris-light.svg" width="380" alt="SmartRIS (live): Simulator for reconfigurable intelligent surfaces and 6G beamforming. Python, FastAPI, React, TypeScript." />
+    </picture>
   </a>
   &nbsp;
   <a href="https://github.com/25sarvesh2005/VeriRAG">
-    <img src="./assets/project-verirag.svg" width="380" alt="VeriRAG: Dense + BM25, Reciprocal Rank Fusion, cross-encoder reranking, claim-level citations. Python, PyTorch, SentenceTransformers." />
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./assets/project-verirag-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="./assets/project-verirag-light.svg" />
+      <img src="./assets/project-verirag-light.svg" width="380" alt="VeriRAG: Dense + BM25, Reciprocal Rank Fusion, cross-encoder reranking, claim-level citations. Python, PyTorch, SentenceTransformers." />
+    </picture>
   </a>
 </p>
 

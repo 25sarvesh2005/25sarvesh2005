@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 198" width="380" height="198" role="img" aria-labelledby="rev-title rev-desc">
+  <title id="rev-title">RevenueOS</title>
+  <desc id="rev-desc">Star-schema ETL, Power BI (.pbit) generator with DAX, anomaly detection, and an Electron app. Python, Electron, FastAPI, PostgreSQL.</desc>
+  <defs>
+    <linearGradient id="rev-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f7f8fb"/>
+      <stop offset="100%" stop-color="#eef0f6"/>
+    </linearGradient>
+    <radialGradient id="rev-glow" cx="88%" cy="14%" r="55%">
+      <stop offset="0%" stop-color="#b45309" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#b45309" stop-opacity="0"/>
+    </radialGradient>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    </style>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="379" height="197" rx="18" fill="url(#rev-bg)" stroke="#d7dbe6" stroke-width="1"/>
+  <rect x="1" y="1" width="378" height="196" rx="17.5" fill="url(#rev-glow)"/>
+
+  <text x="26" y="47" class="sans" font-size="20" font-weight="700" fill="#14161f">RevenueOS</text>
+
+  <text x="26" y="78" class="sans" font-size="14.5" font-weight="400" fill="#4b5368">Star-schema ETL, Power BI (.pbit)</text>
+  <text x="26" y="99" class="sans" font-size="14.5" font-weight="400" fill="#4b5368">generator with DAX, anomaly</text>
+  <text x="26" y="120" class="sans" font-size="14.5" font-weight="400" fill="#4b5368">detection, and an Electron app.</text>
+
+  <rect x="26" y="146" width="62" height="26" rx="8" fill="#e4e8f2"/>
+  <text x="57" y="163.5" text-anchor="middle" class="mono" font-size="13" font-weight="500" fill="#14161f">Python</text>
+
+  <rect x="96" y="146" width="76" height="26" rx="8" fill="#e4e8f2"/>
+  <text x="134" y="163.5" text-anchor="middle" class="mono" font-size="13" font-weight="500" fill="#14161f">Electron</text>
+
+  <rect x="180" y="146" width="70" height="26" rx="8" fill="#e4e8f2"/>
+  <text x="215" y="163.5" text-anchor="middle" class="mono" font-size="13" font-weight="500" fill="#14161f">FastAPI</text>
+
+  <rect x="258" y="146" width="94" height="26" rx="8" fill="#e4e8f2"/>
+  <text x="305" y="163.5" text-anchor="middle" class="mono" font-size="13" font-weight="500" fill="#14161f">PostgreSQL</text>
+</svg>
