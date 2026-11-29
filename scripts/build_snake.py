@@ -10,6 +10,8 @@ Note on token visibility:
 from __future__ import annotations
 
 import argparse
+from collections import deque
+import heapq
 import json
 import os
 import sys
@@ -460,6 +462,53 @@ TURN_SPECS = {
 }
 
 
+def build_uturn_sprite(open_side: str, cross: str) -> list[str]:
+    """Build a crisp rounded 14x14 U-turn cap opening onto open_side (used at 1-tile dead ends)."""
+    grid = [["."] * 14 for _ in range(14)]
+    # Draw rounded cap protruding 10px into tile from open_side
+    if open_side == "left":
+        for y in range(3, 11):
+            for x in range(0, 10):
+                grid[y][x] = cross[y - 3]
+        grid[3][9] = grid[10][9] = "."
+        grid[3][8] = grid[10][8] = "K"
+        for y in range(4, 10):
+            grid[y][9] = "K"
+    elif open_side == "right":
+        for y in range(3, 11):
+            for x in range(4, 14):
+                grid[y][x] = cross[y - 3]
+        grid[3][4] = grid[10][4] = "."
+        grid[3][5] = grid[10][5] = "K"
+        for y in range(4, 10):
+            grid[y][4] = "K"
+    elif open_side == "top":
+        for y in range(0, 10):
+            for x in range(3, 11):
+                grid[y][x] = cross[x - 3]
+        grid[9][3] = grid[9][10] = "."
+        grid[8][3] = grid[8][10] = "K"
+        for x in range(4, 10):
+            grid[9][x] = "K"
+    else:  # bottom
+        for y in range(4, 14):
+            for x in range(3, 11):
+                grid[y][x] = cross[x - 3]
+        grid[4][3] = grid[4][10] = "."
+        grid[5][3] = grid[5][10] = "K"
+        for x in range(4, 10):
+            grid[4][x] = "K"
+    return ["".join(r) for r in grid]
+
+
+UTURN_SPECS = {
+    "TURN_RL": ((1, 0), (-1, 0)),
+    "TURN_LR": ((-1, 0), (1, 0)),
+    "TURN_DU": ((0, 1), (0, -1)),
+    "TURN_UD": ((0, -1), (0, 1)),
+}
+
+
 def init_turn_sprites() -> None:
     edge_of_back = {(1, 0): "left", (-1, 0): "right", (0, 1): "top", (0, -1): "bottom"}
     edge_of_next = {(1, 0): "right", (-1, 0): "left", (0, 1): "bottom", (0, -1): "top"}
@@ -469,6 +518,8 @@ def init_turn_sprites() -> None:
         eb = edge_of_next[out_d]
         cb = cross_for_moving(out_d)
         SPRITES[tid] = build_turn_sprite(ea, ca, eb, cb)
+    for tid, (in_d, _) in UTURN_SPECS.items():
+        SPRITES[tid] = build_uturn_sprite(edge_of_back[in_d], cross_for_moving(in_d))
 
 
 init_turn_sprites()
@@ -713,134 +764,203 @@ def fetch_github_calendar(user: str) -> tuple[int, list[list[int | None]]]:
     return total, grid
 
 
-def _block_1(c: int, enter_r: int) -> tuple[list[tuple[int, int]], int]:
-    if enter_r == 0:
-        return [(c, r) for r in range(ROWS)], 6
-    return [(c, r) for r in range(ROWS - 1, -1, -1)], 0
+def _shortest_path_dijkstra(
+    grid: list[list[int | None]],
+    remaining: list[list[int]],
+    start: tuple[int, int],
+    start_dir: tuple[int, int],
+    targets: set[tuple[int, int]],
+    recent_body: list[tuple[int, int]],
+    avoid_higher_than: int,
+) -> list[tuple[tuple[int, int], tuple[int, int]]]:
+    """Find a sleek, non-reversing shortest path to the closest crop in targets."""
+    body_set = set(recent_body)
+    neck = recent_body[-1] if recent_body else None
+
+    # State: (cost, steps, pos, in_dir)
+    pq: list[tuple[float, int, tuple[int, int], tuple[int, int]]] = [(0.0, 0, start, start_dir)]
+    best_cost: dict[tuple[tuple[int, int], tuple[int, int]], float] = {(start, start_dir): 0.0}
+    parent: dict[
+        tuple[tuple[int, int], tuple[int, int]],
+        tuple[tuple[int, int], tuple[int, int]] | None,
+    ] = {(start, start_dir): None}
+
+    goal_state = None
+    while pq:
+        cost, steps, pos, cur_dir = heapq.heappop(pq)
+        if cost > best_cost.get((pos, cur_dir), float("inf")) + 1e-9:
+            continue
+        if steps > 0 and pos in targets:
+            goal_state = (pos, cur_dir)
+            break
+
+        c, r = pos
+        for dc, dr in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            nc, nr = c + dc, r + dr
+            if not (0 <= nc < COLS and 0 <= nr < ROWS):
+                continue
+            if grid[nc][nr] is None:
+                continue
+            nxt = (nc, nr)
+            # Never snap 180 degrees straight back into our immediate neck on step 1
+            if steps == 0 and neck is not None and nxt == neck:
+                continue
+            if steps == 0 and (dc, dr) == (-cur_dir[0], -cur_dir[1]):
+                continue
+            # Also avoid immediate 180 reversals anywhere along the route
+            if (dc, dr) == (-cur_dir[0], -cur_dir[1]):
+                continue
+
+            step_cost = 1.0
+            # Sleek momentum: favor straight dashes over unnecessary zigzags
+            if (dc, dr) != cur_dir:
+                step_cost += 0.35
+            # Avoid crawling over our own trailing body
+            if nxt in body_set and steps < 5:
+                step_cost += 250.0
+            # Dodge around uneaten pumpkins & higher crops when cruising between targets
+            rem_lvl = remaining[nc][nr]
+            if nxt not in targets and rem_lvl > 0:
+                step_cost += 45.0 if rem_lvl > avoid_higher_than else 8.0
+
+            ncost = cost + step_cost
+            nxt_dir = (dc, dr)
+            state = (nxt, nxt_dir)
+            if ncost < best_cost.get(state, float("inf")):
+                best_cost[state] = ncost
+                parent[state] = (pos, cur_dir)
+                heapq.heappush(pq, (ncost, steps + 1, nxt, nxt_dir))
+
+    if goal_state is None:
+        return []
+
+    rev_steps: list[tuple[tuple[int, int], tuple[int, int]]] = []
+    cur: tuple[tuple[int, int], tuple[int, int]] | None = goal_state
+    while cur is not None:
+        rev_steps.append(cur)
+        cur = parent[cur]
+    rev_steps.reverse()
+    return rev_steps[1:]  # exclude starting state itself
 
 
-def _block_2_weave(c: int, enter_r: int) -> tuple[list[tuple[int, int]], int]:
-    """Tight 2x7 side-to-side S-weave climbing or descending."""
-    rows = range(ROWS) if enter_r == 0 else range(ROWS - 1, -1, -1)
-    pts: list[tuple[int, int]] = []
-    for step_idx, r in enumerate(rows):
-        if step_idx % 2 == 0:
-            pts.extend([(c, r), (c + 1, r)])
-        else:
-            pts.extend([(c + 1, r), (c, r)])
-    return pts, (6 if enter_r == 0 else 0)
-
-
-def _block_n_horiz(c: int, width: int, enter_r: int) -> tuple[list[tuple[int, int]], int]:
-    """Wide horizontal row-by-row harvest sweep across even-width column block."""
-    rows = range(ROWS) if enter_r == 0 else range(ROWS - 1, -1, -1)
-    pts: list[tuple[int, int]] = []
-    for step_idx, r in enumerate(rows):
-        cols_iter = range(c, c + width) if step_idx % 2 == 0 else range(c + width - 1, c - 1, -1)
-        for col in cols_iter:
-            pts.append((col, r))
-    return pts, (6 if enter_r == 0 else 0)
-
-
-def _block_4_coil(c: int, enter_r: int) -> tuple[list[tuple[int, int]], int]:
-    """Perimeter-to-heart-to-perimeter garden coil over a 4x7 block."""
-    # Canonical enter_r=0 -> exit_r=6
-    seq = [(0, r) for r in range(7)] + [(1, 6), (2, 6)]
-    for idx, r in enumerate(range(5, 0, -1)):
-        seq.extend([(2, r), (1, r)] if idx % 2 == 0 else [(1, r), (2, r)])
-    seq.extend([(1, 0), (2, 0), (3, 0)] + [(3, r) for r in range(1, 7)])
-    if enter_r == 0:
-        return [(c + dx, r) for dx, r in seq], 6
-    return [(c + dx, 6 - r) for dx, r in seq], 0
+def _bfs_fallback(
+    grid: list[list[int | None]], start: tuple[int, int], targets: set[tuple[int, int]]
+) -> list[tuple[tuple[int, int], tuple[int, int]]]:
+    """Unweighted BFS allowing 180-degree dead-end reversals cleanly over valid tiles."""
+    q: deque[tuple[int, int]] = deque([start])
+    parent: dict[tuple[int, int], tuple[int, int] | None] = {start: None}
+    goal = None
+    while q:
+        pos = q.popleft()
+        if pos != start and pos in targets:
+            goal = pos
+            break
+        c, r = pos
+        for dc, dr in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            nc, nr = c + dc, r + dr
+            if 0 <= nc < COLS and 0 <= nr < ROWS and grid[nc][nr] is not None:
+                nxt = (nc, nr)
+                if nxt not in parent:
+                    parent[nxt] = pos
+                    q.append(nxt)
+    if goal is None:
+        return []
+    rev: list[tuple[int, int]] = []
+    cur: tuple[int, int] | None = goal
+    while cur is not None:
+        rev.append(cur)
+        cur = parent[cur]
+    rev.reverse()
+    return [(rev[i], vec_dir(rev[i - 1], rev[i])) for i in range(1, len(rev))]
 
 
 def build_winding_path(grid: list[list[int | None]]) -> list[tuple[int, int]]:
-    """Build a varied, continuous 1-tile-per-step harvest tour across all existing cells."""
-    # Fallback helper if middle columns ever contain unexpected None holes
-    interior_full = all(
-        all(grid[c][r] is not None for r in range(ROWS))
-        for c in range(1, COLS - 1)
-    )
-    first_full = all(grid[0][r] is not None for r in range(ROWS))
-    last_has_top = grid[COLS - 1][0] is not None and all(
-        grid[COLS - 1][r] is not None for r in range(sum(1 for x in grid[COLS - 1] if x is not None))
-    )
+    """Build a Platane/snk-style tiered crop-hunting route across the entire farm.
 
-    if not (interior_full and last_has_top):
-        path: list[tuple[int, int]] = []
-        going_down = True
-        for c in range(COLS):
-            existing = [r for r in range(ROWS) if grid[c][r] is not None]
-            if not existing:
-                continue
-            if path:
-                _, prev_r = path[-1]
-                going_down = abs(existing[0] - prev_r) <= abs(existing[-1] - prev_r)
-            order = existing if going_down else list(reversed(existing))
-            for r in order:
-                path.append((c, r))
-            going_down = not going_down
+    Hunts stage 1 sprouts across the meadow first, then weaves through stage 2
+    leafy plants and stage 3 vines while dodging stage 4 pumpkins, saving ripe
+    pumpkins for the grand finale before dashing off the right border.
+    """
+    remaining = [
+        [int(grid[c][r]) if grid[c][r] is not None else 0 for r in range(ROWS)]
+        for c in range(COLS)
+    ]
+
+    # Pick entry cell on left edge (col 0 first valid cell)
+    c0 = 0
+    while c0 < COLS and all(grid[c0][r] is None for r in range(ROWS)):
+        c0 += 1
+    r0 = next(r for r in range(ROWS) if grid[c0][r] is not None)
+    start_pos = (c0, r0)
+
+    def run_tier_plan(tier_groups: list[list[int]]) -> list[tuple[int, int]]:
+        rem = [row[:] for row in remaining]
+        path: list[tuple[int, int]] = [start_pos]
+        if rem[c0][r0] > 0:
+            rem[c0][r0] = 0
+        cur = start_pos
+        cur_dir = (1, 0)
+
+        for tiers in tier_groups:
+            tier_set = set(tiers)
+            max_t = max(tiers)
+            while True:
+                targets = {
+                    (c, r)
+                    for c in range(COLS)
+                    for r in range(ROWS)
+                    if rem[c][r] in tier_set
+                }
+                if not targets:
+                    break
+                recent = path[-5:]
+                seg = _shortest_path_dijkstra(
+                    grid, rem, cur, cur_dir, targets, recent, max_t
+                )
+                if not seg:
+                    seg = _bfs_fallback(grid, cur, targets)
+                    if not seg:
+                        break
+                for nxt_pos, nxt_dir in seg:
+                    path.append(nxt_pos)
+                    cur = nxt_pos
+                    cur_dir = nxt_dir
+                    # If snake eats an obstacle crop along a shortcut, mark it consumed cleanly
+                    rem[cur[0]][cur[1]] = 0
+
+        # Ensure every single non-zero crop is eaten
+        leftover = sum(1 for c in range(COLS) for r in range(ROWS) if rem[c][r] > 0)
+        assert leftover == 0, f"{leftover} crops left uneaten"
+
+        # Route smoothly out toward right edge if final crop isn't near right side
+        if cur[0] < COLS - 2:
+            right_col_targets = {
+                (COLS - 1, r) for r in range(ROWS) if grid[COLS - 1][r] is not None
+            }
+            if not right_col_targets:
+                right_col_targets = {(COLS - 2, r) for r in range(ROWS) if grid[COLS - 2][r] is not None}
+            seg = _shortest_path_dijkstra(
+                grid, rem, cur, cur_dir, right_col_targets, path[-5:], 4
+            )
+            for nxt_pos, _ in seg:
+                path.append(nxt_pos)
         return path
 
-    path = []
-    # Col 0: downward through existing cells ending at (0, 6)
-    col0_rows = [r for r in range(ROWS) if grid[0][r] is not None]
-    for r in col0_rows:
-        path.append((0, r))
-    cur_r = col0_rows[-1]  # expected 6 when Week 0 includes Saturday
-
-    # 15 varied maneuvers spanning exact 51 interior columns (cols 1..51):
-    # Odd number of blocks flips cur_r (6 -> 0), landing at (51, 0) ready for col 52 Sunday!
-    plan = [
-        ("coil", 4),
-        ("weave", 2),
-        ("horiz", 6),
-        ("col", 1),
-        ("weave", 2),
-        ("coil", 4),
-        ("horiz", 6),
-        ("weave", 2),
-        ("col", 1),
-        ("coil", 4),
-        ("horiz", 6),
-        ("weave", 2),
-        ("coil", 4),
-        ("horiz", 6),
-        ("col", 1),
-    ]
-    assert sum(w for _, w in plan) == COLS - 2
-
-    c_ptr = 1
-    if cur_r not in (0, 6):
-        # Safety if partial col 0 lacked Saturday
-        plan = [("col", 1)] * (COLS - 2)
-    else:
-        for kind, w in plan:
-            if kind == "coil":
-                pts, cur_r = _block_4_coil(c_ptr, cur_r)
-            elif kind == "weave":
-                pts, cur_r = _block_2_weave(c_ptr, cur_r)
-            elif kind == "horiz":
-                pts, cur_r = _block_n_horiz(c_ptr, w, cur_r)
-            else:
-                pts, cur_r = _block_1(c_ptr, cur_r)
-            path.extend(pts)
-            c_ptr += w
-
-    # Last column (col 52): enter at (52, 0) going down through active days
-    last_rows = [r for r in range(ROWS) if grid[COLS - 1][r] is not None]
-    if path and last_rows:
-        order = last_rows if cur_r == 0 else list(reversed(last_rows))
-        for r in order:
-            path.append((COLS - 1, r))
-
-    expected_count = sum(1 for c in range(COLS) for r in range(ROWS) if grid[c][r] is not None)
-    assert len(path) == expected_count and len(set(path)) == expected_count, "Tour must cover every existing tile once"
-    for i in range(len(path) - 1):
-        dc = abs(path[i + 1][0] - path[i][0])
-        dr = abs(path[i + 1][1] - path[i][1])
-        assert dc + dr == 1, f"Non-adjacent step at {i}: {path[i]} -> {path[i+1]}"
-    return path
+    # Try strict 4-tier progression (1 -> 2 -> 3 -> 4); merge early tiers only if step count exceeds budget
+    for plan in (
+        [[1], [2], [3], [4]],
+        [[1, 2], [3], [4]],
+        [[1, 2, 3], [4]],
+        [[1, 2, 3, 4]],
+    ):
+        candidate = run_tier_plan(plan)
+        if len(candidate) <= 460 or plan == [[1, 2, 3, 4]]:
+            for i in range(len(candidate) - 1):
+                dc = abs(candidate[i + 1][0] - candidate[i][0])
+                dr = abs(candidate[i + 1][1] - candidate[i][1])
+                assert dc + dr == 1, f"Non-adjacent step at {i}: {candidate[i]} -> {candidate[i+1]}"
+            return candidate
+    return []
 
 
 def pct(val: float) -> str:
@@ -868,7 +988,10 @@ def build_animations(
     dt_sec = SWEEP_SECONDS / n_steps
     dt_pct = (SWEEP_SECONDS / LOOP_SECONDS) * 100.0 / n_steps
 
-    path_index = {cell: idx for idx, cell in enumerate(path)}
+    path_index: dict[tuple[int, int], int] = {}
+    for idx, cell in enumerate(path):
+        if cell not in path_index:
+            path_index[cell] = idx
     css_rules: list[str] = []
 
     # 1. Diagonal meadow stepped squash-and-stretch crop regrowth (28.0s .. 29.65s)
@@ -951,8 +1074,8 @@ def build_animations(
     body_vis_kf: list[str] = []
     sparkle_vis_kf: list[str] = []
 
-    turn_lookup = {v: k for k, v in TURN_SPECS.items()}
-    corner_types: dict[str, list[tuple[int, int, int]]] = {k: [] for k in TURN_SPECS}
+    turn_lookup = {v: k for k, v in {**TURN_SPECS, **UTURN_SPECS}.items()}
+    corner_types: dict[str, list[tuple[int, int, int]]] = {k: [] for k in turn_lookup.values()}
 
     prev_head_deg = None
     prev_body_deg = None
@@ -995,7 +1118,7 @@ def build_animations(
             if tid:
                 corner_types[tid].append((i, px, py))
 
-        is_eating = bool(grid[c][r] and grid[c][r] > 0)
+        is_eating = bool(grid[c][r] and grid[c][r] > 0 and path_index.get(cell) == i)
         if is_eating != prev_eating:
             sparkle_vis_kf.append(f"{pct(p)}{{opacity:{1 if is_eating else 0}}}")
             prev_eating = is_eating
@@ -1067,12 +1190,16 @@ def build_animations(
             continue
         # Only track interior sweep corners >= 0 neatly (and wrap negative wakeup corner cleanly)
         valid_occ = sorted(occurrences, key=lambda it: it[0])
-        buckets: list[list[tuple[int, int, int]]] = [[], []]
+        buckets: list[list[tuple[int, int, int]]] = []
         for occ in valid_occ:
-            if not buckets[0] or occ[0] - buckets[0][-1][0] >= 5:
-                buckets[0].append(occ)
-            else:
-                buckets[1].append(occ)
+            placed = False
+            for b in buckets:
+                if occ[0] - b[-1][0] >= 5:
+                    b.append(occ)
+                    placed = True
+                    break
+            if not placed:
+                buckets.append([occ])
 
         for b_occ in buckets:
             if not b_occ:
@@ -1218,6 +1345,7 @@ def build_farm_svg(total: int, grid: list[list[int | None]], animate: bool = Tru
         "SNAKE_BODY_B",
         "SNAKE_TAIL",
         *TURN_SPECS.keys(),
+        *UTURN_SPECS.keys(),
         "FENCE",
         "GRASS_A",
         "GRASS_B",
