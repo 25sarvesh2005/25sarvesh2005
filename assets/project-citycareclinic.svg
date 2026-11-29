@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 198" width="380" height="198" role="img" aria-labelledby="cc-title cc-desc">
+  <title id="cc-title">CityCareClinic</title>
+  <desc id="cc-desc">Multi-tenant clinic booking with React app, ChromaDB RAG, MCP server, and Telegram bot. Python, React, TanStack, MongoDB.</desc>
+  <defs>
+    <linearGradient id="cc-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0e1016"/>
+      <stop offset="100%" stop-color="#181b29"/>
+    </linearGradient>
+    <radialGradient id="cc-glow" cx="88%" cy="14%" r="55%">
+      <stop offset="0%" stop-color="#a78bfa" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#a78bfa" stop-opacity="0"/>
+    </radialGradient>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    </style>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="379" height="197" rx="18" fill="url(#cc-bg)" stroke="#262b3d" stroke-width="1"/>
+  <rect x="1" y="1" width="378" height="196" rx="17.5" fill="url(#cc-glow)"/>
+
+  <text x="26" y="47" class="sans" font-size="20" font-weight="700" fill="#f3f4f8">CityCareClinic</text>
+
+  <text x="26" y="78" class="sans" font-size="14.5" font-weight="400" fill="#a3abc0">Multi-tenant clinic booking with</text>
+  <text x="26" y="99" class="sans" font-size="14.5" font-weight="400" fill="#a3abc0">React app, ChromaDB RAG, MCP</text>
+  <text x="26" y="120" class="sans" font-size="14.5" font-weight="400" fill="#a3abc0">server, and Telegram bot.</text>
+
+  <rect x="26" y="146" width="64" height="26" rx="8" fill="#1d2233"/>
+  <text x="58" y="163.5" text-anchor="middle" class="mono" font-size="13" font-weight="500" fill="#f3f4f8">Python</text>
+
+  <rect x="100" y="146" width="56" height="26" rx="8" fill="#1d2233"/>
+  <text x="128" y="163.5" text-anchor="middle" class="mono" font-size="13" font-weight="500" fill="#f3f4f8">React</text>
+
+  <rect x="166" y="146" width="80" height="26" rx="8" fill="#1d2233"/>
+  <text x="206" y="163.5" text-anchor="middle" class="mono" font-size="13" font-weight="500" fill="#f3f4f8">TanStack</text>
+
+  <rect x="256" y="146" width="72" height="26" rx="8" fill="#1d2233"/>
+  <text x="292" y="163.5" text-anchor="middle" class="mono" font-size="13" font-weight="500" fill="#f3f4f8">MongoDB</text>
+</svg>
