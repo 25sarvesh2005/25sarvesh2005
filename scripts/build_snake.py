@@ -226,75 +226,6 @@ SPRITES = {
         "..............",
         "..............",
     ],
-    # Aligned 90-degree snake corners matching rotated straight segments pixel-for-pixel:
-    # TURN_LD: enters from LEFT (y=3..10: K,L,V,V,V,Z,Z,K), exits DOWN (x=3..10: K,Z,Z,V,V,V,L,K)
-    "TURN_LD": [
-        "..............",
-        "..............",
-        "..............",
-        "KKKKKKKKK.....",
-        "LLLLLLLLLK....",
-        "VVVVVVVVVLK...",
-        "VVVVVVVVVLK...",
-        "VVVVVVVVVLK...",
-        "ZZZZZZVVVLK...",
-        "ZZZZZZVVVLK...",
-        "KKKKZZVVVLK...",
-        "...KZZVVVLK...",
-        "...KZZVVVLK...",
-        "...KZZVVVLK...",
-    ],
-    # TURN_LU: enters from LEFT (y=3..10: K,L,V,V,V,Z,Z,K), exits UP (x=3..10: K,L,V,V,V,Z,Z,K)
-    "TURN_LU": [
-        "...KLVVVZZK...",
-        "...KLVVVZZK...",
-        "...KLVVVZZK...",
-        "KKKKLVVVZZK...",
-        "LLLLLVVVZZK...",
-        "VVVVVVVVZZK...",
-        "VVVVVVVVZZK...",
-        "VVVVVVVVZZK...",
-        "ZZZZZZZZZZK...",
-        "ZZZZZZZZZK....",
-        "KKKKKKKKK.....",
-        "..............",
-        "..............",
-        "..............",
-    ],
-    # TURN_TR: enters from TOP (going DOWN: x=3..10: K,Z,Z,V,V,V,L,K), exits RIGHT (y=3..10: K,L,V,V,V,Z,Z,K)
-    "TURN_TR": [
-        "...KZZVVVLK...",
-        "...KZZVVVLK...",
-        "...KZZVVVLK...",
-        "...KZZVVVLKKKK",
-        "...KZZVVVLLLLL",
-        "...KZZVVVVVVVV",
-        "...KZZVVVVVVVV",
-        "...KZZVVVVVVVV",
-        "...KZZZZZZZZZZ",
-        "....KZZZZZZZZZ",
-        ".....KKKKKKKKK",
-        "..............",
-        "..............",
-        "..............",
-    ],
-    # TURN_BR: enters from BOTTOM (going UP: x=3..10: K,L,V,V,V,Z,Z,K), exits RIGHT (y=3..10: K,L,V,V,V,Z,Z,K)
-    "TURN_BR": [
-        "..............",
-        "..............",
-        "..............",
-        ".....KKKKKKKKK",
-        "....KLLLLLLLLL",
-        "...KLVVVVVVVVV",
-        "...KLVVVVVVVVV",
-        "...KLVVVVVVVVV",
-        "...KLVVVZZZZZZ",
-        "...KLVVVZZZZZZ",
-        "...KLVVVZZKKKK",
-        "...KLVVVZZK...",
-        "...KLVVVZZK...",
-        "...KLVVVZZK...",
-    ],
     "FENCE": [
         "..............",
         ".....KKKK.....",
@@ -425,6 +356,123 @@ SPRITES = {
     ],
 }
 
+
+def build_turn_sprite(side_a: str, cross_a: str, side_b: str, cross_b: str) -> list[str]:
+    """Synthesize a clean rounded 14x14 L-elbow matching two orthogonal edge cross-sections."""
+    grid = [["."] * 14 for _ in range(14)]
+
+    # Band indices are 3..10 (8px: K, 6 body tones, K).
+    # Fill arm extending from side_a to center box [3..10]x[3..10] and center box to side_b.
+    def set_band(side: str, cross: str, half: bool = False) -> None:
+        rng = range(0, 8) if half and side in ("left", "top") else range(6, 14) if half else range(0, 14)
+        for t in rng:
+            for k in range(8):
+                pos = 3 + k
+                ch = cross[k]
+                if side in ("left", "right"):
+                    x = t if side == "left" else 13 - t
+                    grid[pos][x] = ch
+                else:
+                    y = t if side == "top" else 13 - t
+                    grid[y][pos] = ch
+
+    # First draw arms up to outer edge, then cleanly carve curved corner & outline
+    for arm_side, cross in ((side_a, cross_a), (side_b, cross_b)):
+        x0, x1 = (0, 11) if arm_side == "left" else (3, 14) if arm_side == "right" else (3, 11)
+        y0, y1 = (0, 11) if arm_side == "top" else (3, 14) if arm_side == "bottom" else (3, 11)
+        if arm_side in ("left", "right"):
+            for y in range(3, 11):
+                for x in range(x0, x1):
+                    grid[y][x] = cross[y - 3]
+        else:
+            for y in range(y0, y1):
+                for x in range(3, 11):
+                    grid[y][x] = cross[x - 3]
+
+    # Blend center 8x8 hub [3..10]x[3..10] smoothly along diagonal
+    has_left = "left" in (side_a, side_b)
+    has_top = "top" in (side_a, side_b)
+    ca = cross_a if side_a in ("left", "right") else cross_b
+    cb = cross_a if side_a in ("top", "bottom") else cross_b
+
+    for y in range(3, 11):
+        for x in range(3, 11):
+            dx = (x - 3) if has_left else (10 - x)
+            dy = (y - 3) if has_top else (10 - y)
+            # Carve outer 1px diagonal corner bevel for rounded pixel bend
+            if dx >= 7 and dy >= 7:
+                grid[y][x] = "."
+                continue
+            if (dx == 7 and dy == 6) or (dx == 6 and dy == 7):
+                grid[y][x] = "K"
+                continue
+            grid[y][x] = ca[y - 3] if dy < dx else cb[x - 3]
+
+    # Restore outer elbow border pixels cleanly on the curved rim
+    for y in range(3, 11):
+        for x in range(3, 11):
+            if grid[y][x] in ("L", "V", "Z"):
+                for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
+                    if 0 <= nx < 14 and 0 <= ny < 14 and grid[ny][nx] == ".":
+                        grid[y][x] = "K"
+                        break
+
+    # Guarantee exact boundary match on entry & exit edges
+    for side, cross in ((side_a, cross_a), (side_b, cross_b)):
+        for k in range(8):
+            pos = 3 + k
+            if side == "left":
+                grid[pos][0] = cross[k]
+            elif side == "right":
+                grid[pos][13] = cross[k]
+            elif side == "top":
+                grid[0][pos] = cross[k]
+            elif side == "bottom":
+                grid[13][pos] = cross[k]
+
+    return ["".join(r) for r in grid]
+
+
+def dir_deg(d: tuple[int, int]) -> int:
+    return {(1, 0): 0, (0, 1): 90, (0, -1): -90, (-1, 0): 180}.get(d, 0)
+
+
+def cross_for_moving(d: tuple[int, int]) -> str:
+    """Exact cross-section across y=3..10 (for horiz) or x=3..10 (for vert) matching rotated Body."""
+    # Body at 0deg: y=3..10 is K,L,V,V,V,Z,Z,K.
+    # Rotate +90 (down): x=3..10 is reversed K,Z,Z,V,V,V,L,K.
+    # Rotate -90 (up): x=3..10 is K,L,V,V,V,Z,Z,K.
+    # Rotate 180 (left): y=3..10 is reversed K,Z,Z,V,V,V,L,K.
+    if d in ((1, 0), (0, -1)):
+        return "KLVVVZZK"
+    return "KZZVVVLK"
+
+
+TURN_SPECS = {
+    "TURN_RD": ((1, 0), (0, 1)),
+    "TURN_RU": ((1, 0), (0, -1)),
+    "TURN_LD": ((-1, 0), (0, 1)),
+    "TURN_LU": ((-1, 0), (0, -1)),
+    "TURN_DR": ((0, 1), (1, 0)),
+    "TURN_DL": ((0, 1), (-1, 0)),
+    "TURN_UR": ((0, -1), (1, 0)),
+    "TURN_UL": ((0, -1), (-1, 0)),
+}
+
+
+def init_turn_sprites() -> None:
+    edge_of_back = {(1, 0): "left", (-1, 0): "right", (0, 1): "top", (0, -1): "bottom"}
+    edge_of_next = {(1, 0): "right", (-1, 0): "left", (0, 1): "bottom", (0, -1): "top"}
+    for tid, (in_d, out_d) in TURN_SPECS.items():
+        ea = edge_of_back[in_d]
+        ca = cross_for_moving(in_d)
+        eb = edge_of_next[out_d]
+        cb = cross_for_moving(out_d)
+        SPRITES[tid] = build_turn_sprite(ea, ca, eb, cb)
+
+
+init_turn_sprites()
+
 FONT_5X7 = {
     " ": [".....", ".....", ".....", ".....", ".....", ".....", "....."],
     ",": [".....", ".....", ".....", ".....", ".....", "..##.", "..##."],
@@ -465,25 +513,6 @@ FONT_5X7 = {
     "y": [".....", ".....", "#...#", "#...#", ".####", "....#", ".###."],
     "z": [".....", ".....", "#####", "...#.", "..#..", ".#...", "#####"],
 }
-
-
-def validate_turn_sprites() -> None:
-    """Ensure every turn sprite edge aligns pixel-for-pixel with rotated straight Body."""
-    horiz = "KLVVVZZK"  # y=3..10 (right/left opening at 0deg)
-    down = "KZZVVVLK"   # x=3..10 when body rotated +90deg (going down)
-    up = "KLVVVZZK"     # x=3..10 when body rotated -90deg (going up)
-
-    assert "".join(SPRITES["TURN_LD"][y][0] for y in range(3, 11)) == horiz
-    assert SPRITES["TURN_LD"][13][3:11] == down
-
-    assert "".join(SPRITES["TURN_LU"][y][0] for y in range(3, 11)) == horiz
-    assert SPRITES["TURN_LU"][0][3:11] == up
-
-    assert SPRITES["TURN_TR"][0][3:11] == down
-    assert "".join(SPRITES["TURN_TR"][y][13] for y in range(3, 11)) == horiz
-
-    assert SPRITES["TURN_BR"][13][3:11] == up
-    assert "".join(SPRITES["TURN_BR"][y][13] for y in range(3, 11)) == horiz
 
 
 def merge_grid_to_paths(grid: list[str]) -> str:
@@ -684,22 +713,129 @@ def fetch_github_calendar(user: str) -> tuple[int, list[list[int | None]]]:
     return total, grid
 
 
-def build_sweep_path(grid: list[list[int | None]]) -> list[tuple[int, int]]:
-    """Build continuous column-by-column sweep across all existing cells."""
-    path: list[tuple[int, int]] = []
-    going_down = True
-    for c in range(COLS):
-        existing = [r for r in range(ROWS) if grid[c][r] is not None]
-        if not existing:
-            continue
-        if path:
-            _, prev_r = path[-1]
-            going_down = abs(existing[0] - prev_r) <= abs(existing[-1] - prev_r)
-        order = existing if going_down else list(reversed(existing))
-        for r in order:
-            path.append((c, r))
-        going_down = not going_down
+def _block_1(c: int, enter_r: int) -> tuple[list[tuple[int, int]], int]:
+    if enter_r == 0:
+        return [(c, r) for r in range(ROWS)], 6
+    return [(c, r) for r in range(ROWS - 1, -1, -1)], 0
 
+
+def _block_2_weave(c: int, enter_r: int) -> tuple[list[tuple[int, int]], int]:
+    """Tight 2x7 side-to-side S-weave climbing or descending."""
+    rows = range(ROWS) if enter_r == 0 else range(ROWS - 1, -1, -1)
+    pts: list[tuple[int, int]] = []
+    for step_idx, r in enumerate(rows):
+        if step_idx % 2 == 0:
+            pts.extend([(c, r), (c + 1, r)])
+        else:
+            pts.extend([(c + 1, r), (c, r)])
+    return pts, (6 if enter_r == 0 else 0)
+
+
+def _block_n_horiz(c: int, width: int, enter_r: int) -> tuple[list[tuple[int, int]], int]:
+    """Wide horizontal row-by-row harvest sweep across even-width column block."""
+    rows = range(ROWS) if enter_r == 0 else range(ROWS - 1, -1, -1)
+    pts: list[tuple[int, int]] = []
+    for step_idx, r in enumerate(rows):
+        cols_iter = range(c, c + width) if step_idx % 2 == 0 else range(c + width - 1, c - 1, -1)
+        for col in cols_iter:
+            pts.append((col, r))
+    return pts, (6 if enter_r == 0 else 0)
+
+
+def _block_4_coil(c: int, enter_r: int) -> tuple[list[tuple[int, int]], int]:
+    """Perimeter-to-heart-to-perimeter garden coil over a 4x7 block."""
+    # Canonical enter_r=0 -> exit_r=6
+    seq = [(0, r) for r in range(7)] + [(1, 6), (2, 6)]
+    for idx, r in enumerate(range(5, 0, -1)):
+        seq.extend([(2, r), (1, r)] if idx % 2 == 0 else [(1, r), (2, r)])
+    seq.extend([(1, 0), (2, 0), (3, 0)] + [(3, r) for r in range(1, 7)])
+    if enter_r == 0:
+        return [(c + dx, r) for dx, r in seq], 6
+    return [(c + dx, 6 - r) for dx, r in seq], 0
+
+
+def build_winding_path(grid: list[list[int | None]]) -> list[tuple[int, int]]:
+    """Build a varied, continuous 1-tile-per-step harvest tour across all existing cells."""
+    # Fallback helper if middle columns ever contain unexpected None holes
+    interior_full = all(
+        all(grid[c][r] is not None for r in range(ROWS))
+        for c in range(1, COLS - 1)
+    )
+    first_full = all(grid[0][r] is not None for r in range(ROWS))
+    last_has_top = grid[COLS - 1][0] is not None and all(
+        grid[COLS - 1][r] is not None for r in range(sum(1 for x in grid[COLS - 1] if x is not None))
+    )
+
+    if not (interior_full and last_has_top):
+        path: list[tuple[int, int]] = []
+        going_down = True
+        for c in range(COLS):
+            existing = [r for r in range(ROWS) if grid[c][r] is not None]
+            if not existing:
+                continue
+            if path:
+                _, prev_r = path[-1]
+                going_down = abs(existing[0] - prev_r) <= abs(existing[-1] - prev_r)
+            order = existing if going_down else list(reversed(existing))
+            for r in order:
+                path.append((c, r))
+            going_down = not going_down
+        return path
+
+    path = []
+    # Col 0: downward through existing cells ending at (0, 6)
+    col0_rows = [r for r in range(ROWS) if grid[0][r] is not None]
+    for r in col0_rows:
+        path.append((0, r))
+    cur_r = col0_rows[-1]  # expected 6 when Week 0 includes Saturday
+
+    # 15 varied maneuvers spanning exact 51 interior columns (cols 1..51):
+    # Odd number of blocks flips cur_r (6 -> 0), landing at (51, 0) ready for col 52 Sunday!
+    plan = [
+        ("coil", 4),
+        ("weave", 2),
+        ("horiz", 6),
+        ("col", 1),
+        ("weave", 2),
+        ("coil", 4),
+        ("horiz", 6),
+        ("weave", 2),
+        ("col", 1),
+        ("coil", 4),
+        ("horiz", 6),
+        ("weave", 2),
+        ("coil", 4),
+        ("horiz", 6),
+        ("col", 1),
+    ]
+    assert sum(w for _, w in plan) == COLS - 2
+
+    c_ptr = 1
+    if cur_r not in (0, 6):
+        # Safety if partial col 0 lacked Saturday
+        plan = [("col", 1)] * (COLS - 2)
+    else:
+        for kind, w in plan:
+            if kind == "coil":
+                pts, cur_r = _block_4_coil(c_ptr, cur_r)
+            elif kind == "weave":
+                pts, cur_r = _block_2_weave(c_ptr, cur_r)
+            elif kind == "horiz":
+                pts, cur_r = _block_n_horiz(c_ptr, w, cur_r)
+            else:
+                pts, cur_r = _block_1(c_ptr, cur_r)
+            path.extend(pts)
+            c_ptr += w
+
+    # Last column (col 52): enter at (52, 0) going down through active days
+    last_rows = [r for r in range(ROWS) if grid[COLS - 1][r] is not None]
+    if path and last_rows:
+        order = last_rows if cur_r == 0 else list(reversed(last_rows))
+        for r in order:
+            path.append((COLS - 1, r))
+
+    expected_count = sum(1 for c in range(COLS) for r in range(ROWS) if grid[c][r] is not None)
+    assert len(path) == expected_count and len(set(path)) == expected_count, "Tour must cover every existing tile once"
     for i in range(len(path) - 1):
         dc = abs(path[i + 1][0] - path[i][0])
         dr = abs(path[i + 1][1] - path[i][1])
@@ -717,28 +853,16 @@ def vec_dir(a: tuple[int, int], b: tuple[int, int]) -> tuple[int, int]:
     return (b[0] - a[0], b[1] - a[1])
 
 
-def dir_deg(d: tuple[int, int]) -> int:
-    if d == (1, 0):
-        return 0
-    if d == (0, 1):
-        return 90
-    if d == (0, -1):
-        return -90
-    if d == (-1, 0):
-        return 180
-    return 0
-
-
 def build_animations(
     grid: list[list[int | None]], path: list[tuple[int, int]]
-) -> tuple[str, dict[tuple[int, int], str], str, str, str]:
-    """Generate CSS animations, crop element classes, live snake, and sparkle markup.
+) -> tuple[str, dict[tuple[int, int], str], str, str]:
+    """Generate CSS animations, crop classes, live snake with turns & wiggle, and sparkle.
 
     Timeline across a 30.0s loop:
-      - 0s .. 26.0s (0% .. 86.667%): snake sweeps path tile-by-tile, eating crops.
+      - 0s .. 26.0s (0% .. 86.667%): winding harvest tour across all active days.
       - 26.0s .. 28.0s (86.667% .. 93.333%): snake slides off right edge; cleared soil holds.
-      - 28.0s .. 29.6s (93.333% .. 98.667%): crops regrow left-to-right with stepped scale-in.
-      - 29.6s .. 30.0s (98.667% .. 100%): snake enters smoothly onto left edge to loop at 0s.
+      - 28.0s .. 29.6s (93.333% .. 98.667%): diagonal wave regrowth pop across the meadow.
+      - 29.6s .. 30.0s (98.667% .. 100%): snake wakes from left grass edge into col 0.
     """
     n_steps = len(path)
     dt_sec = SWEEP_SECONDS / n_steps
@@ -747,18 +871,21 @@ def build_animations(
     path_index = {cell: idx for idx, cell in enumerate(path)}
     css_rules: list[str] = []
 
-    # 1. Per-column crop stepped regrowth scale-in (28.0s .. 29.6s) anchored explicitly around tile base (7, 12)
+    # 1. Diagonal meadow stepped squash-and-stretch crop regrowth (28.0s .. 29.65s)
+    # Using column buckets c=0..52 keeps CSS compact (~7 KB) while giving expressive bounce.
     col_grow_pct: dict[int, float] = {}
     for c in range(COLS):
-        p0 = 93.333 + (c / max(1, COLS - 1)) * 4.5
+        p0 = 93.333 + (c / max(1, COLS - 1)) * 4.4
         col_grow_pct[c] = p0
         p_pre = p0 - 0.02
-        p1 = p0 + 0.35
-        p2 = p0 + 0.70
+        p1 = p0 + 0.25
+        p2 = p0 + 0.50
+        p3 = p0 + 0.78
         css_rules.append(
-            f"@keyframes g{c}{{0%,{pct(p_pre)},{pct(p2)},100%{{transform:none}}"
-            f"{pct(p0)}{{transform:translate(7px,12px) scale(.45) translate(-7px,-12px)}}"
-            f"{pct(p1)}{{transform:translate(7px,12px) scale(1.14) translate(-7px,-12px)}}}}"
+            f"@keyframes g{c}{{0%,{pct(p_pre)},{pct(p3)},100%{{transform:none}}"
+            f"{pct(p0)}{{transform:translate(7px,12px) scale(.35,.35) translate(-7px,-12px)}}"
+            f"{pct(p1)}{{transform:translate(7px,12px) scale(1.22,.82) translate(-7px,-12px)}}"
+            f"{pct(p2)}{{transform:translate(7px,12px) scale(.92,1.12) translate(-7px,-12px)}}}}"
         )
 
     crop_class_map: dict[tuple[int, int], str] = {}
@@ -777,13 +904,45 @@ def build_animations(
             f".{cls}{{animation-name:e{idx},g{c}}}"
         )
 
-    # 2. Shared discrete XY position track for ALL 6 snake segments + Sparkle
+    # 2. Gentle pixel breeze wave rolling diagonally across crops & margin decorations
+    for wp in range(4):
+        s0 = wp * 25
+        s1 = s0 + 18
+        css_rules.append(
+            f"@keyframes wb{wp}{{0%,{s0}%,{s1}%,100%{{transform:none}}{(s0+6)%100}%{{transform:translate(1px,0)}}}}"
+            f".wb{wp}{{animation:wb{wp} 3.2s steps(1,end) infinite}}"
+        )
+
+    # 3. Shared discrete position track: grass wakeup -> harvest path -> right-edge exit
     c0, r0 = path[0]
     y0_px = PLOT_Y + r0 * TILE
     x0_px = PLOT_X + c0 * TILE
     c_last, r_last = path[-1]
     y_last_px = PLOT_Y + r_last * TILE
     x_last_px = PLOT_X + c_last * TILE
+
+    # Grass wakeup path (5 steps climbing/sliding up left grass lane x=18 -> turning right at x=30 -> entering path[0])
+    # Guarantee 1-tile steps along left grass border before path[0]
+    # Note: col 0 tile at PLOT_X=44, so col -1 = 30, col -2 = 16 (centered cleanly in 6..44!).
+    x_m1 = x0_px - TILE      # 30
+    x_m2 = x0_px - 2 * TILE  # 16
+    if r0 <= 3:
+        # Rise up col -2 from r0+3 .. r0, step right to col -1, then into (0, r0)
+        pre_cells = [
+            (c0 - 2, r0 + 3),
+            (c0 - 2, r0 + 2),
+            (c0 - 2, r0 + 1),
+            (c0 - 2, r0),
+            (c0 - 1, r0),
+        ]
+    else:
+        pre_cells = [
+            (c0 - 2, r0 - 3),
+            (c0 - 2, r0 - 2),
+            (c0 - 2, r0 - 1),
+            (c0 - 2, r0),
+            (c0 - 1, r0),
+        ]
 
     pos_kf: list[str] = []
     rot_head_kf: list[str] = []
@@ -792,7 +951,8 @@ def build_animations(
     body_vis_kf: list[str] = []
     sparkle_vis_kf: list[str] = []
 
-    corner_types = {"TURN_LD": [], "TURN_LU": [], "TURN_TR": [], "TURN_BR": []}
+    turn_lookup = {v: k for k, v in TURN_SPECS.items()}
+    corner_types: dict[str, list[tuple[int, int, int]]] = {k: [] for k in TURN_SPECS}
 
     prev_head_deg = None
     prev_body_deg = None
@@ -808,10 +968,9 @@ def build_animations(
 
         pos_kf.append(f"{pct(p)}{{transform:translate({px}px,{py}px);opacity:1}}")
 
-        in_dir = vec_dir((c0 - 1, r0), path[0]) if i == 0 else vec_dir(path[i - 1], cell)
+        in_dir = vec_dir(pre_cells[-1], cell) if i == 0 else vec_dir(path[i - 1], cell)
         out_dir = vec_dir(path[-1], (c_last + 1, r_last)) if i == n_steps - 1 else vec_dir(cell, path[i + 1])
 
-        # Head connects behind to in_dir; Tail connects ahead to out_dir; Body checks turn
         h_deg = dir_deg(in_dir)
         t_deg = dir_deg(out_dir)
         b_deg = dir_deg(out_dir)
@@ -826,30 +985,22 @@ def build_animations(
             rot_tail_kf.append(f"{pct(p)}{{transform:rotate({t_deg}deg)}}")
             prev_tail_deg = t_deg
 
-        # Corner bend check for body segments s1..s4
         is_corner = in_dir != out_dir
         if is_corner != prev_corner:
             body_vis_kf.append(f"{pct(p)}{{opacity:{0 if is_corner else 1}}}")
             prev_corner = is_corner
 
         if is_corner:
-            turn_id = None
-            if in_dir == (1, 0) and out_dir == (0, 1):
-                turn_id = "TURN_LD"
-            elif in_dir == (1, 0) and out_dir == (0, -1):
-                turn_id = "TURN_LU"
-            elif in_dir == (0, 1) and out_dir == (1, 0):
-                turn_id = "TURN_TR"
-            elif in_dir == (0, -1) and out_dir == (1, 0):
-                turn_id = "TURN_BR"
-            if turn_id:
-                corner_types[turn_id].append((i, px, py))
+            tid = turn_lookup.get((in_dir, out_dir))
+            if tid:
+                corner_types[tid].append((i, px, py))
 
         is_eating = bool(grid[c][r] and grid[c][r] > 0)
         if is_eating != prev_eating:
             sparkle_vis_kf.append(f"{pct(p)}{{opacity:{1 if is_eating else 0}}}")
             prev_eating = is_eating
 
+    # Exit off right edge cleanly
     p_exit_base = (SWEEP_SECONDS / LOOP_SECONDS) * 100.0
     if prev_eating:
         sparkle_vis_kf.append(f"{pct(p_exit_base)}{{opacity:0}}")
@@ -867,16 +1018,38 @@ def build_animations(
         prev_head_deg = prev_body_deg = prev_tail_deg = 0
 
     p_hide = p_exit_base + exit_steps * dt_pct
-    pos_kf.append(f"{pct(p_hide)}{{transform:translate({x0_px - 5 * TILE}px,{y0_px}px);opacity:0}}")
+    pos_kf.append(f"{pct(p_hide)}{{transform:translate({x_m2}px,{PLOT_Y + pre_cells[0][1] * TILE}px);opacity:0}}")
 
-    pre_steps = 5
-    for k in range(pre_steps, 0, -1):
-        p = 100.0 - k * dt_pct
-        ix = x0_px - k * TILE
-        pos_kf.append(f"{pct(p)}{{transform:translate({ix}px,{y0_px}px);opacity:1}}")
-    # Re-entry moves straight right (0deg) until arriving at step 0
-    for rkf in (rot_head_kf, rot_body_kf, rot_tail_kf):
-        rkf.append(f"{pct(100.0 - pre_steps * dt_pct)}{{transform:rotate(0deg)}}")
+    # Left grass wakeup re-entry across steps -5..-1 leading right into step 0
+    for idx_k, pre_cell in enumerate(pre_cells):
+        steps_before_zero = len(pre_cells) - idx_k
+        p = 100.0 - steps_before_zero * dt_pct
+        px = PLOT_X + pre_cell[0] * TILE
+        py = PLOT_Y + pre_cell[1] * TILE
+        pos_kf.append(f"{pct(p)}{{transform:translate({px}px,{py}px);opacity:1}}")
+
+        pre_in = vec_dir(pre_cells[max(0, idx_k - 1)], pre_cell) if idx_k > 0 else vec_dir(pre_cell, pre_cells[1])
+        pre_out = vec_dir(pre_cell, pre_cells[idx_k + 1]) if idx_k + 1 < len(pre_cells) else vec_dir(pre_cell, path[0])
+
+        hd = dir_deg(pre_in)
+        bd = dir_deg(pre_out)
+        td = dir_deg(pre_out)
+        rot_head_kf.append(f"{pct(p)}{{transform:rotate({hd}deg)}}")
+        rot_body_kf.append(f"{pct(p)}{{transform:rotate({bd}deg)}}")
+        rot_tail_kf.append(f"{pct(p)}{{transform:rotate({td}deg)}}")
+
+        pre_is_corner = pre_in != pre_out
+        if idx_k == 0:
+            body_vis_kf.append(f"{pct(p)}{{opacity:1}}")
+        elif pre_is_corner:
+            tid = turn_lookup.get((pre_in, pre_out))
+            if tid:
+                # Corner happens at negative step `-steps_before_zero` -> map to positive loop % carefully via pre_step offset
+                corner_types[tid].append((-steps_before_zero, px, py))
+            body_vis_kf.append(f"{pct(p)}{{opacity:0}}")
+        elif idx_k == 4:
+            body_vis_kf.append(f"{pct(p)}{{opacity:1}}")
+
     pos_kf.append(f"100%{{transform:translate({x0_px}px,{y0_px}px);opacity:1}}")
 
     css_rules.append(f"@keyframes pos-track{{{''.join(pos_kf)}}}")
@@ -886,31 +1059,67 @@ def build_animations(
     css_rules.append(f"@keyframes bv{{0%,100%{{opacity:1}}{''.join(body_vis_kf)}}}")
     css_rules.append(f"@keyframes sp-vis{{{''.join(sparkle_vis_kf)}99.9%,100%{{opacity:0}}}}")
 
-    # Independent single-element corner keyframes (never 2 segments of same corner type simultaneously)
+    # Corner turn layers (split into 2 slots if two occurrences of exact same turn type sit < 5 steps apart)
     turn_els: list[str] = []
-    for t_idx, (turn_id, occurrences) in enumerate(corner_types.items()):
+    slot_idx = 0
+    for tid, occurrences in corner_types.items():
         if not occurrences:
             continue
-        tkf: list[str] = ["0%{opacity:0}"]
-        for step_i, tx, ty in occurrences:
-            p_on = ((step_i + 1) / n_steps) * (SWEEP_SECONDS / LOOP_SECONDS) * 100.0
-            p_off = ((step_i + 5) / n_steps) * (SWEEP_SECONDS / LOOP_SECONDS) * 100.0
-            tkf.append(f"{pct(p_on)}{{transform:translate({tx}px,{ty}px);opacity:1}}")
-            tkf.append(f"{pct(p_off)}{{opacity:0}}")
-        tkf.append("100%{opacity:0}")
-        cls = f"tc{t_idx}"
-        css_rules.append(f"@keyframes ktc{t_idx}{{{''.join(tkf)}}}.{cls}{{animation:ktc{t_idx} 30s steps(1,end) infinite;opacity:0}}")
-        turn_els.append(f'<use href="#{turn_id}" class="{cls}"/>')
+        # Only track interior sweep corners >= 0 neatly (and wrap negative wakeup corner cleanly)
+        valid_occ = sorted(occurrences, key=lambda it: it[0])
+        buckets: list[list[tuple[int, int, int]]] = [[], []]
+        for occ in valid_occ:
+            if not buckets[0] or occ[0] - buckets[0][-1][0] >= 5:
+                buckets[0].append(occ)
+            else:
+                buckets[1].append(occ)
 
+        for b_occ in buckets:
+            if not b_occ:
+                continue
+            tkf: list[str] = []
+            has_wrap_zero = False
+            for step_i, tx, ty in b_occ:
+                if step_i < 0:
+                    # Occurs near loop wrap: handle simply by holding wrap cleanly on >= 0 window
+                    s_on = LOOP_SECONDS + (step_i + 1) * dt_sec
+                    s_off = (step_i + 5) * dt_sec
+                    if s_off > 0:
+                        has_wrap_zero = True
+                        p_on = (s_on / LOOP_SECONDS) * 100.0
+                        p_off = (s_off / LOOP_SECONDS) * 100.0
+                        tkf.append(f"0%{{transform:translate({tx}px,{ty}px);opacity:1}}")
+                        tkf.append(f"{pct(p_off)}{{opacity:0}}")
+                        tkf.append(f"{pct(p_on)}{{transform:translate({tx}px,{ty}px);opacity:1}}")
+                    continue
+                p_on = ((step_i + 1) / n_steps) * (SWEEP_SECONDS / LOOP_SECONDS) * 100.0
+                p_off = ((step_i + 5) / n_steps) * (SWEEP_SECONDS / LOOP_SECONDS) * 100.0
+                tkf.append(f"{pct(p_on)}{{transform:translate({tx}px,{ty}px);opacity:1}}")
+                tkf.append(f"{pct(p_off)}{{opacity:0}}")
+            if not has_wrap_zero:
+                tkf.insert(0, "0%{opacity:0}")
+                tkf.append("100%{opacity:0}")
+            cls = f"tc{slot_idx}"
+            css_rules.append(
+                f"@keyframes ktc{slot_idx}{{{''.join(tkf)}}}.{cls}{{animation:ktc{slot_idx} 30s steps(1,end) infinite;opacity:0}}"
+            )
+            turn_els.append(f'<use href="#{tid}" class="{cls}"/>')
+            slot_idx += 1
+
+    # Secondary expressive character micro-motions (1px crisp pixel motion):
+    # - Rapid excited tongue flick, cheerful tail wag, subtle head chomp bob
     sp_frame_sec = max(0.05, dt_sec)
-    css_rules.append("@keyframes hd-on{0%{opacity:1}50%{opacity:0}}")
-    css_rules.append("@keyframes hd-off{0%{opacity:0}50%{opacity:1}}")
+    css_rules.append("@keyframes hd-on{0%{opacity:1}60%{opacity:0}80%{opacity:1}90%{opacity:0}}")
+    css_rules.append("@keyframes hd-off{0%{opacity:0}60%{opacity:1}80%{opacity:0}90%{opacity:1}}")
+    css_rules.append("@keyframes hd-bob{0%,100%{transform:none}50%{transform:translate(0px,7px) scale(1.07,0.94) translate(0px,-7px)}}")
+    css_rules.append("@keyframes tail-wag{0%,50%,100%{transform:none}25%{transform:translate(0,-1px)}75%{transform:translate(0,1px)}}")
     css_rules.append("@keyframes sp1{0%{opacity:1}50%{opacity:0}}")
     css_rules.append("@keyframes sp2{0%{opacity:0}50%{opacity:1}}")
 
     seg_delays = []
     for s_idx in range(6):
-        delay = 0.0 if s_idx == 0 else -(LOOP_SECONDS - s_idx * dt_sec)
+        # Small +0.003s bias ensures active phase lands cleanly inside the target discrete step (never short due to .3f% rounding)
+        delay = 0.0 if s_idx == 0 else -(LOOP_SECONDS - s_idx * dt_sec + 0.003)
         seg_delays.append(f".s{s_idx}{{animation-delay:{delay:.4f}s}}")
 
     anim_css = (
@@ -924,8 +1133,10 @@ def build_animations(
         ".rot{animation-duration:30s;animation-timing-function:steps(1,end);animation-iteration-count:infinite;transform-origin:7px 7px}"
         ".r-h{animation-name:rh}.r-b{animation-name:rb,bv}.r-t{animation-name:rt}"
         f"{''.join(seg_delays)}"
-        ".hd-a{animation:hd-on 0.72s steps(1,end) infinite}"
-        ".hd-b{animation:hd-off 0.72s steps(1,end) infinite}"
+        ".hd-bob{animation:hd-bob 0.28s steps(1,end) infinite}"
+        ".tail-wag{animation:tail-wag 0.44s steps(1,end) infinite}"
+        ".hd-a{animation:hd-on 0.68s steps(1,end) infinite}"
+        ".hd-b{animation:hd-off 0.68s steps(1,end) infinite}"
         ".sp-wrap{animation:pos-track 30s steps(1,end) infinite}"
         ".sp-vis{animation:sp-vis 30s steps(1,end) infinite}"
         f".sp-a{{animation:sp1 {sp_frame_sec:.4f}s steps(1,end) infinite}}"
@@ -937,16 +1148,16 @@ def build_animations(
 
     snake_live_markup = (
         '<g class="snake-live">'
-        '<g class="pos s5"><g class="rot r-t s5"><use href="#SNAKE_TAIL"/></g></g>'
+        '<g class="pos s5"><g class="rot r-t s5"><use href="#SNAKE_TAIL" class="tail-wag"/></g></g>'
         '<g class="pos s4"><g class="rot r-b s4"><use href="#SNAKE_BODY_B"/></g></g>'
         '<g class="pos s3"><g class="rot r-b s3"><use href="#SNAKE_BODY_A"/></g></g>'
         '<g class="pos s2"><g class="rot r-b s2"><use href="#SNAKE_BODY_B"/></g></g>'
         '<g class="pos s1"><g class="rot r-b s1"><use href="#SNAKE_BODY_A"/></g></g>'
         f'{"".join(turn_els)}'
-        '<g class="pos s0"><g class="rot r-h s0">'
+        '<g class="pos s0"><g class="rot r-h s0"><g class="hd-bob">'
         '<use href="#SNAKE_HEAD_1" class="hd-a"/>'
         '<use href="#SNAKE_HEAD_2" class="hd-b"/>'
-        "</g></g>"
+        "</g></g></g>"
         "</g>"
     )
 
@@ -989,11 +1200,10 @@ def build_soil_backdrop(grid: list[list[int | None]]) -> tuple[str, str]:
 
 def build_farm_svg(total: int, grid: list[list[int | None]], animate: bool = True) -> str:
     """Build 830x224 pixel-farm contribution SVG."""
-    validate_turn_sprites()
     title = f"{total} contributions"
     desc = (
-        f"GitHub contribution graph rendered as a pixel farm: a green python sweeps the rows "
-        f"eating crops, which regrow across the year. {total} contributions in the last year."
+        f"GitHub contribution graph rendered as a pixel farm: a green python weaves across "
+        f"the rows and coils through crops, which regrow in a spring wave. {total} contributions in the last year."
     )
 
     needed_sprites = [
@@ -1007,10 +1217,7 @@ def build_farm_svg(total: int, grid: list[list[int | None]], animate: bool = Tru
         "SNAKE_BODY_A",
         "SNAKE_BODY_B",
         "SNAKE_TAIL",
-        "TURN_LD",
-        "TURN_LU",
-        "TURN_TR",
-        "TURN_BR",
+        *TURN_SPECS.keys(),
         "FENCE",
         "GRASS_A",
         "GRASS_B",
@@ -1081,7 +1288,7 @@ def build_farm_svg(total: int, grid: list[list[int | None]], animate: bool = Tru
         f'<rect x="{PLOT_X}" y="{PLOT_Y + ROWS * TILE}" width="{COLS * TILE}" height="{TILE}" fill="url(#fence-row-bot)"/>',
     ]
 
-    path = build_sweep_path(grid)
+    path = build_winding_path(grid)
     if animate and path:
         anim_css, crop_classes, snake_live_markup, sparkle_markup = build_animations(grid, path)
     else:
@@ -1098,10 +1305,11 @@ def build_farm_svg(total: int, grid: list[list[int | None]], animate: bool = Tru
             if lvl is None or lvl == 0:
                 continue
             py = PLOT_Y + r * TILE
+            w_cls = f' class="wb{(c + r) % 4}"' if (lvl >= 2 and animate) else ""
             if (c, r) in crop_classes:
                 crop_parts.append(
                     f'<g transform="translate({px},{py})"><g class="{crop_classes[(c, r)]}">'
-                    f'<use href="#CROP_{lvl}"/></g></g>'
+                    f'<use href="#CROP_{lvl}"{w_cls}/></g></g>'
                 )
             else:
                 crop_parts.append(
@@ -1124,10 +1332,9 @@ def build_farm_svg(total: int, grid: list[list[int | None]], animate: bool = Tru
         )
     snake_idle_markup = f'<g class="snake-idle">{"".join(snake_idle_parts)}</g>'
 
-    # Keep all 3 static decorations clear of the y=86..184 right exit corridor
     deco_parts = [
-        '<use href="#DECO_FLOWER" x="798" y="72"/>',
-        '<use href="#DECO_GRASS" x="798" y="184"/>',
+        f'<use href="#DECO_FLOWER" x="798" y="72"{" class=\"wb1\"" if animate else ""}/>',
+        f'<use href="#DECO_GRASS" x="798" y="184"{" class=\"wb2\"" if animate else ""}/>',
         '<use href="#DECO_ROCK" x="798" y="199"/>',
     ]
 
