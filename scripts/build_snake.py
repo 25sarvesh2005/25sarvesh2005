@@ -26,8 +26,7 @@ COLS = 53
 ROWS = 7
 PLOT_X = 44
 PLOT_Y = 86
-LOOP_SECONDS = 30.0
-SWEEP_SECONDS = 26.0
+STEP_SECONDS = 0.17  # Cozy ~5.9 tiles/sec farm pace (~170 ms per hop)
 
 LEVEL_MAP = {
     "NONE": 0,
@@ -978,15 +977,27 @@ def build_animations(
 ) -> tuple[str, dict[tuple[int, int], str], str, str]:
     """Generate CSS animations, crop classes, live snake with turns & wiggle, and sparkle.
 
-    Timeline across a 30.0s loop:
-      - 0s .. 26.0s (0% .. 86.667%): winding harvest tour across all active days.
-      - 26.0s .. 28.0s (86.667% .. 93.333%): snake slides off right edge; cleared soil holds.
-      - 28.0s .. 29.6s (93.333% .. 98.667%): diagonal wave regrowth pop across the meadow.
-      - 29.6s .. 30.0s (98.667% .. 100%): snake wakes from left grass edge into col 0.
+    Adaptive cozy pacing (~170 ms per discrete tile step):
+      - Sweep phase: all active targets at STEP_SECONDS per tile.
+      - Exit + pause: 8 exit hops off the right border + 1.8s cleared field hold.
+      - Regrowth + wakeup: ~2.6s spring squash-and-stretch wave + 5-step left wakeup.
     """
     n_steps = len(path)
-    dt_sec = SWEEP_SECONDS / n_steps
-    dt_pct = (SWEEP_SECONDS / LOOP_SECONDS) * 100.0 / n_steps
+    dt_sec = STEP_SECONDS
+    sweep_sec = n_steps * dt_sec
+    exit_steps = 8
+    exit_sec = exit_steps * dt_sec
+    hold_sec = 1.8
+    grow_sec = 2.6
+    pre_sec = 5 * dt_sec + 0.35
+    loop_sec = round(sweep_sec + exit_sec + hold_sec + grow_sec + pre_sec, 2)
+    loop_str = f"{loop_sec:.2f}".rstrip("0").rstrip(".") + "s"
+
+    dt_pct = (dt_sec / loop_sec) * 100.0
+    sweep_pct = (sweep_sec / loop_sec) * 100.0
+    grow_start_pct = ((sweep_sec + exit_sec + hold_sec) / loop_sec) * 100.0
+    grow_span_pct = ((grow_sec - 0.65) / loop_sec) * 100.0
+    b_step_pct = (0.18 / loop_sec) * 100.0
 
     path_index: dict[tuple[int, int], int] = {}
     for idx, cell in enumerate(path):
@@ -994,16 +1005,15 @@ def build_animations(
             path_index[cell] = idx
     css_rules: list[str] = []
 
-    # 1. Diagonal meadow stepped squash-and-stretch crop regrowth (28.0s .. 29.65s)
-    # Using column buckets c=0..52 keeps CSS compact (~7 KB) while giving expressive bounce.
+    # 1. Diagonal meadow stepped squash-and-stretch crop regrowth
     col_grow_pct: dict[int, float] = {}
     for c in range(COLS):
-        p0 = 93.333 + (c / max(1, COLS - 1)) * 4.4
+        p0 = grow_start_pct + (c / max(1, COLS - 1)) * grow_span_pct
         col_grow_pct[c] = p0
         p_pre = p0 - 0.02
-        p1 = p0 + 0.25
-        p2 = p0 + 0.50
-        p3 = p0 + 0.78
+        p1 = p0 + b_step_pct
+        p2 = p0 + 2 * b_step_pct
+        p3 = p0 + 3 * b_step_pct
         css_rules.append(
             f"@keyframes g{c}{{0%,{pct(p_pre)},{pct(p3)},100%{{transform:none}}"
             f"{pct(p0)}{{transform:translate(7px,12px) scale(.35,.35) translate(-7px,-12px)}}"
@@ -1016,10 +1026,10 @@ def build_animations(
         lvl = grid[c][r]
         if not lvl:
             continue
-        p_eat = (idx / n_steps) * (SWEEP_SECONDS / LOOP_SECONDS) * 100.0
+        p_eat = (idx / n_steps) * sweep_pct
         p_grow = col_grow_pct[c]
         if idx == 0:
-            p_eat = 0.05
+            p_eat = min(0.05, dt_pct * 0.25)
         cls = f"c{idx}"
         crop_class_map[(c, r)] = f"cr {cls}"
         css_rules.append(
@@ -1027,13 +1037,13 @@ def build_animations(
             f".{cls}{{animation-name:e{idx},g{c}}}"
         )
 
-    # 2. Gentle pixel breeze wave rolling diagonally across crops & margin decorations
+    # 2. Calm pixel breeze wave rolling diagonally across crops & margin decorations
     for wp in range(4):
         s0 = wp * 25
         s1 = s0 + 18
         css_rules.append(
             f"@keyframes wb{wp}{{0%,{s0}%,{s1}%,100%{{transform:none}}{(s0+6)%100}%{{transform:translate(1px,0)}}}}"
-            f".wb{wp}{{animation:wb{wp} 3.2s steps(1,end) infinite}}"
+            f".wb{wp}{{animation:wb{wp} 3.8s steps(1,end) infinite}}"
         )
 
     # 3. Shared discrete position track: grass wakeup -> harvest path -> right-edge exit
@@ -1084,7 +1094,7 @@ def build_animations(
     prev_eating = None
 
     for i, cell in enumerate(path):
-        p = (i / n_steps) * (SWEEP_SECONDS / LOOP_SECONDS) * 100.0
+        p = (i / n_steps) * sweep_pct
         c, r = cell
         px = PLOT_X + c * TILE
         py = PLOT_Y + r * TILE
@@ -1124,13 +1134,12 @@ def build_animations(
             prev_eating = is_eating
 
     # Exit off right edge cleanly
-    p_exit_base = (SWEEP_SECONDS / LOOP_SECONDS) * 100.0
+    p_exit_base = sweep_pct
     if prev_eating:
         sparkle_vis_kf.append(f"{pct(p_exit_base)}{{opacity:0}}")
     if prev_corner:
         body_vis_kf.append(f"{pct(p_exit_base)}{{opacity:1}}")
 
-    exit_steps = 8
     for e in range(1, exit_steps + 1):
         p = p_exit_base + (e - 1) * dt_pct
         ex = x_last_px + e * TILE
@@ -1208,19 +1217,18 @@ def build_animations(
             has_wrap_zero = False
             for step_i, tx, ty in b_occ:
                 if step_i < 0:
-                    # Occurs near loop wrap: handle simply by holding wrap cleanly on >= 0 window
-                    s_on = LOOP_SECONDS + (step_i + 1) * dt_sec
+                    s_on = loop_sec + (step_i + 1) * dt_sec
                     s_off = (step_i + 5) * dt_sec
                     if s_off > 0:
                         has_wrap_zero = True
-                        p_on = (s_on / LOOP_SECONDS) * 100.0
-                        p_off = (s_off / LOOP_SECONDS) * 100.0
+                        p_on = (s_on / loop_sec) * 100.0
+                        p_off = (s_off / loop_sec) * 100.0
                         tkf.append(f"0%{{transform:translate({tx}px,{ty}px);opacity:1}}")
                         tkf.append(f"{pct(p_off)}{{opacity:0}}")
                         tkf.append(f"{pct(p_on)}{{transform:translate({tx}px,{ty}px);opacity:1}}")
                     continue
-                p_on = ((step_i + 1) / n_steps) * (SWEEP_SECONDS / LOOP_SECONDS) * 100.0
-                p_off = ((step_i + 5) / n_steps) * (SWEEP_SECONDS / LOOP_SECONDS) * 100.0
+                p_on = ((step_i + 1) / n_steps) * sweep_pct
+                p_off = ((step_i + 5) / n_steps) * sweep_pct
                 tkf.append(f"{pct(p_on)}{{transform:translate({tx}px,{ty}px);opacity:1}}")
                 tkf.append(f"{pct(p_off)}{{opacity:0}}")
             if not has_wrap_zero:
@@ -1228,14 +1236,12 @@ def build_animations(
                 tkf.append("100%{opacity:0}")
             cls = f"tc{slot_idx}"
             css_rules.append(
-                f"@keyframes ktc{slot_idx}{{{''.join(tkf)}}}.{cls}{{animation:ktc{slot_idx} 30s steps(1,end) infinite;opacity:0}}"
+                f"@keyframes ktc{slot_idx}{{{''.join(tkf)}}}.{cls}{{animation:ktc{slot_idx} {loop_str} steps(1,end) infinite;opacity:0}}"
             )
             turn_els.append(f'<use href="#{tid}" class="{cls}"/>')
             slot_idx += 1
 
-    # Secondary expressive character micro-motions (1px crisp pixel motion):
-    # - Rapid excited tongue flick, cheerful tail wag, subtle head chomp bob
-    sp_frame_sec = max(0.05, dt_sec)
+    sp_frame_sec = max(0.08, dt_sec)
     css_rules.append("@keyframes hd-on{0%{opacity:1}60%{opacity:0}80%{opacity:1}90%{opacity:0}}")
     css_rules.append("@keyframes hd-off{0%{opacity:0}60%{opacity:1}80%{opacity:0}90%{opacity:1}}")
     css_rules.append("@keyframes hd-bob{0%,100%{transform:none}50%{transform:translate(0px,7px) scale(1.07,0.94) translate(0px,-7px)}}")
@@ -1245,8 +1251,7 @@ def build_animations(
 
     seg_delays = []
     for s_idx in range(6):
-        # Small +0.003s bias ensures active phase lands cleanly inside the target discrete step (never short due to .3f% rounding)
-        delay = 0.0 if s_idx == 0 else -(LOOP_SECONDS - s_idx * dt_sec + 0.003)
+        delay = 0.0 if s_idx == 0 else -(loop_sec - s_idx * dt_sec + 0.004)
         seg_delays.append(f".s{s_idx}{{animation-delay:{delay:.4f}s}}")
 
     anim_css = (
@@ -1255,17 +1260,17 @@ def build_animations(
         "@media (prefers-reduced-motion:no-preference){"
         ".snake-idle{display:none}"
         ".snake-live,.sp-wrap{display:inline}"
-        ".cr{animation:30s steps(1,end) infinite}"
-        ".pos{animation:pos-track 30s steps(1,end) infinite}"
-        ".rot{animation-duration:30s;animation-timing-function:steps(1,end);animation-iteration-count:infinite;transform-origin:7px 7px}"
+        f".cr{{animation:{loop_str} steps(1,end) infinite}}"
+        f".pos{{animation:pos-track {loop_str} steps(1,end) infinite}}"
+        f".rot{{animation-duration:{loop_str};animation-timing-function:steps(1,end);animation-iteration-count:infinite;transform-origin:7px 7px}}"
         ".r-h{animation-name:rh}.r-b{animation-name:rb,bv}.r-t{animation-name:rt}"
         f"{''.join(seg_delays)}"
-        ".hd-bob{animation:hd-bob 0.28s steps(1,end) infinite}"
-        ".tail-wag{animation:tail-wag 0.44s steps(1,end) infinite}"
-        ".hd-a{animation:hd-on 0.68s steps(1,end) infinite}"
-        ".hd-b{animation:hd-off 0.68s steps(1,end) infinite}"
-        ".sp-wrap{animation:pos-track 30s steps(1,end) infinite}"
-        ".sp-vis{animation:sp-vis 30s steps(1,end) infinite}"
+        ".hd-bob{animation:hd-bob 0.56s steps(1,end) infinite}"
+        ".tail-wag{animation:tail-wag 0.88s steps(1,end) infinite}"
+        ".hd-a{animation:hd-on 1.36s steps(1,end) infinite}"
+        ".hd-b{animation:hd-off 1.36s steps(1,end) infinite}"
+        f".sp-wrap{{animation:pos-track {loop_str} steps(1,end) infinite}}"
+        f".sp-vis{{animation:sp-vis {loop_str} steps(1,end) infinite}}"
         f".sp-a{{animation:sp1 {sp_frame_sec:.4f}s steps(1,end) infinite}}"
         f".sp-b{{animation:sp2 {sp_frame_sec:.4f}s steps(1,end) infinite}}"
         f"{''.join(css_rules)}"
