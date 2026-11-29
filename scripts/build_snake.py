@@ -13,6 +13,7 @@ import argparse
 from collections import deque
 import heapq
 import json
+import math
 import os
 import sys
 import urllib.error
@@ -26,7 +27,7 @@ COLS = 53
 ROWS = 7
 PLOT_X = 44
 PLOT_Y = 86
-STEP_SECONDS = 0.17  # Cozy ~5.9 tiles/sec farm pace (~170 ms per hop)
+STEP_SECONDS = 0.10  # Crisp 10 tiles/sec farm rhythm (100 ms per discrete hop)
 
 LEVEL_MAP = {
     "NONE": 0,
@@ -182,15 +183,15 @@ SPRITES = {
     "SNAKE_BODY_A": [
         "..............",
         "..............",
-        "..............",
-        "KKKKKKKKKKKKKK",
-        "LLLLLLLLLLLLLL",
+        "...KKKKKKKK...",
+        "KKKLLLLLLLLKKK",
+        "LLLVVVVVVVVLLL",
         "VVVVVVVVVVVVVV",
         "VVVVVVVVVVVVVV",
-        "VVVVVVVVVVVVVV",
+        "VVVZZZZZZZZVVV",
         "ZZZZZZZZZZZZZZ",
-        "ZZZZZZZZZZZZZZ",
-        "KKKKKKKKKKKKKK",
+        "ZZZKKKKKKKKZZZ",
+        "KKK........KKK",
         "..............",
         "..............",
         "..............",
@@ -199,15 +200,15 @@ SPRITES = {
         "..............",
         "..............",
         "..............",
-        "KKKKKKKKKKKKKK",
-        "LLLLLLLLLLLLLL",
+        "KKK........KKK",
+        "LLLKKKKKKKKLLL",
+        "VVVLLLLLLLLVVV",
         "VVVVVVYYVVVVVV",
         "VVVVVYYYYVVVVV",
-        "VVVVVYYYYVVVVV",
+        "ZZZVVYYYYVVZZZ",
         "ZZZZZZYYZZZZZZ",
-        "ZZZZZZZZZZZZZZ",
-        "KKKKKKKKKKKKKK",
-        "..............",
+        "KKKZZZZZZZZKKK",
+        "...KKKKKKKK...",
         "..............",
         "..............",
     ],
@@ -359,77 +360,43 @@ SPRITES = {
 
 
 def build_turn_sprite(side_a: str, cross_a: str, side_b: str, cross_b: str) -> list[str]:
-    """Synthesize a clean rounded 14x14 L-elbow matching two orthogonal edge cross-sections."""
+    """Synthesize a seamless curved 14x14 L-elbow matching two orthogonal edge cross-sections."""
     grid = [["."] * 14 for _ in range(14)]
 
-    # Band indices are 3..10 (8px: K, 6 body tones, K).
-    # Fill arm extending from side_a to center box [3..10]x[3..10] and center box to side_b.
-    def set_band(side: str, cross: str, half: bool = False) -> None:
-        rng = range(0, 8) if half and side in ("left", "top") else range(6, 14) if half else range(0, 14)
-        for t in rng:
-            for k in range(8):
-                pos = 3 + k
-                ch = cross[k]
-                if side in ("left", "right"):
-                    x = t if side == "left" else 13 - t
-                    grid[pos][x] = ch
-                else:
-                    y = t if side == "top" else 13 - t
-                    grid[y][pos] = ch
+    horiz_side, hc = (side_a, cross_a) if side_a in ("left", "right") else (side_b, cross_b)
+    vert_side, vc = (side_a, cross_a) if side_a in ("top", "bottom") else (side_b, cross_b)
 
-    # First draw arms up to outer edge, then cleanly carve curved corner & outline
-    for arm_side, cross in ((side_a, cross_a), (side_b, cross_b)):
-        x0, x1 = (0, 11) if arm_side == "left" else (3, 14) if arm_side == "right" else (3, 11)
-        y0, y1 = (0, 11) if arm_side == "top" else (3, 14) if arm_side == "bottom" else (3, 11)
-        if arm_side in ("left", "right"):
-            for y in range(3, 11):
-                for x in range(x0, x1):
-                    grid[y][x] = cross[y - 3]
-        else:
-            for y in range(y0, y1):
-                for x in range(3, 11):
-                    grid[y][x] = cross[x - 3]
+    # Fill horizontal arm cleanly up to the inner hub boundary (not overwriting hub)
+    hx_range = range(0, 3) if horiz_side == "left" else range(11, 14)
+    for y in range(3, 11):
+        for x in hx_range:
+            grid[y][x] = hc[y - 3]
 
-    # Blend center 8x8 hub [3..10]x[3..10] smoothly along diagonal
-    has_left = "left" in (side_a, side_b)
-    has_top = "top" in (side_a, side_b)
-    ca = cross_a if side_a in ("left", "right") else cross_b
-    cb = cross_a if side_a in ("top", "bottom") else cross_b
+    # Fill vertical arm cleanly up to the inner hub boundary
+    vy_range = range(0, 3) if vert_side == "top" else range(11, 14)
+    for y in vy_range:
+        for x in range(3, 11):
+            grid[y][x] = vc[x - 3]
 
+    # Hub [3..10]x[3..10]: du=0 at open horiz arm -> 7 at closed wall; dv=0 at open vert arm -> 7 at closed wall
     for y in range(3, 11):
         for x in range(3, 11):
-            dx = (x - 3) if has_left else (10 - x)
-            dy = (y - 3) if has_top else (10 - y)
-            # Carve outer 1px diagonal corner bevel for rounded pixel bend
-            if dx >= 7 and dy >= 7:
+            du = (x - 3) if horiz_side == "left" else (10 - x)
+            dv = (y - 3) if vert_side == "top" else (10 - y)
+            if du == 7 and dv == 7:
                 grid[y][x] = "."
-                continue
-            if (dx == 7 and dy == 6) or (dx == 6 and dy == 7):
+            elif (du == 7 and dv == 6) or (du == 6 and dv == 7):
                 grid[y][x] = "K"
-                continue
-            grid[y][x] = ca[y - 3] if dy < dx else cb[x - 3]
-
-    # Restore outer elbow border pixels cleanly on the curved rim
-    for y in range(3, 11):
-        for x in range(3, 11):
-            if grid[y][x] in ("L", "V", "Z"):
-                for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
-                    if 0 <= nx < 14 and 0 <= ny < 14 and grid[ny][nx] == ".":
-                        grid[y][x] = "K"
-                        break
-
-    # Guarantee exact boundary match on entry & exit edges
-    for side, cross in ((side_a, cross_a), (side_b, cross_b)):
-        for k in range(8):
-            pos = 3 + k
-            if side == "left":
-                grid[pos][0] = cross[k]
-            elif side == "right":
-                grid[pos][13] = cross[k]
-            elif side == "top":
-                grid[0][pos] = cross[k]
-            elif side == "bottom":
-                grid[13][pos] = cross[k]
+            elif du == 7 or dv == 7:
+                grid[y][x] = "K"
+            elif du == 0 and dv == 0:
+                grid[y][x] = "K"
+            elif du < dv:
+                grid[y][x] = hc[y - 3]
+            elif dv < du:
+                grid[y][x] = vc[x - 3]
+            else:
+                grid[y][x] = hc[y - 3]
 
     return ["".join(r) for r in grid]
 
@@ -771,26 +738,31 @@ def _shortest_path_dijkstra(
     targets: set[tuple[int, int]],
     recent_body: list[tuple[int, int]],
     avoid_higher_than: int,
+    init_streak: int = 1,
 ) -> list[tuple[tuple[int, int], tuple[int, int]]]:
-    """Find a sleek, non-reversing shortest path to the closest crop in targets."""
+    """Find a graceful curving path (2-3 tile S-bends) to the closest crop in targets."""
     body_set = set(recent_body)
     neck = recent_body[-1] if recent_body else None
 
-    # State: (cost, steps, pos, in_dir)
-    pq: list[tuple[float, int, tuple[int, int], tuple[int, int]]] = [(0.0, 0, start, start_dir)]
-    best_cost: dict[tuple[tuple[int, int], tuple[int, int]], float] = {(start, start_dir): 0.0}
+    # State: (cost, steps, pos, in_dir, streak)
+    start_state = (start, start_dir, min(5, max(1, init_streak)))
+    pq: list[tuple[float, int, tuple[int, int], tuple[int, int], int]] = [
+        (0.0, 0, start, start_dir, start_state[2])
+    ]
+    best_cost: dict[tuple[tuple[int, int], tuple[int, int], int], float] = {start_state: 0.0}
     parent: dict[
-        tuple[tuple[int, int], tuple[int, int]],
-        tuple[tuple[int, int], tuple[int, int]] | None,
-    ] = {(start, start_dir): None}
+        tuple[tuple[int, int], tuple[int, int], int],
+        tuple[tuple[int, int], tuple[int, int], int] | None,
+    ] = {start_state: None}
 
     goal_state = None
     while pq:
-        cost, steps, pos, cur_dir = heapq.heappop(pq)
-        if cost > best_cost.get((pos, cur_dir), float("inf")) + 1e-9:
+        cost, steps, pos, cur_dir, streak = heapq.heappop(pq)
+        cur_state = (pos, cur_dir, streak)
+        if cost > best_cost.get(cur_state, float("inf")) + 1e-9:
             continue
         if steps > 0 and pos in targets:
-            goal_state = (pos, cur_dir)
+            goal_state = cur_state
             break
 
         c, r = pos
@@ -811,33 +783,44 @@ def _shortest_path_dijkstra(
                 continue
 
             step_cost = 1.0
-            # Sleek momentum: favor straight dashes over unnecessary zigzags
-            if (dc, dr) != cur_dir:
-                step_cost += 0.35
+            nxt_dir = (dc, dr)
+            if nxt_dir == cur_dir:
+                next_streak = min(5, streak + 1)
+                # Gentle curve pressure: keep 2-4 tile arcs natural while bending >=7-tile straight dashes
+                if streak >= 3:
+                    step_cost += 0.32 * (streak - 2)
+            else:
+                next_streak = 1
+                # Gentle anti-chatter bias: favor smooth 2-3 tile curves over 1x1 sawteeth
+                if streak == 1:
+                    step_cost += 0.14
+            # Subtle sinusoidal wave guide across sparse soil stretches
+            rem_lvl = remaining[nc][nr]
+            if rem_lvl == 0:
+                wave_row = 3.0 + 2.0 * math.sin(nc * 0.45)
+                step_cost += 0.06 * abs(nr - wave_row)
             # Avoid crawling over our own trailing body
             if nxt in body_set and steps < 5:
                 step_cost += 250.0
             # Dodge around uneaten pumpkins & higher crops when cruising between targets
-            rem_lvl = remaining[nc][nr]
             if nxt not in targets and rem_lvl > 0:
                 step_cost += 45.0 if rem_lvl > avoid_higher_than else 8.0
 
             ncost = cost + step_cost
-            nxt_dir = (dc, dr)
-            state = (nxt, nxt_dir)
+            state = (nxt, nxt_dir, next_streak)
             if ncost < best_cost.get(state, float("inf")):
                 best_cost[state] = ncost
-                parent[state] = (pos, cur_dir)
-                heapq.heappush(pq, (ncost, steps + 1, nxt, nxt_dir))
+                parent[state] = cur_state
+                heapq.heappush(pq, (ncost, steps + 1, nxt, nxt_dir, next_streak))
 
     if goal_state is None:
         return []
 
     rev_steps: list[tuple[tuple[int, int], tuple[int, int]]] = []
-    cur: tuple[tuple[int, int], tuple[int, int]] | None = goal_state
-    while cur is not None:
-        rev_steps.append(cur)
-        cur = parent[cur]
+    cur_st: tuple[tuple[int, int], tuple[int, int], int] | None = goal_state
+    while cur_st is not None:
+        rev_steps.append((cur_st[0], cur_st[1]))
+        cur_st = parent[cur_st]
     rev_steps.reverse()
     return rev_steps[1:]  # exclude starting state itself
 
@@ -913,8 +896,16 @@ def build_winding_path(grid: list[list[int | None]]) -> list[tuple[int, int]]:
                 if not targets:
                     break
                 recent = path[-5:]
+                init_streak = 1
+                if len(path) >= 2:
+                    last_d = vec_dir(path[-2], path[-1])
+                    for j in range(len(path) - 2, max(0, len(path) - 6), -1):
+                        if vec_dir(path[j - 1], path[j]) == last_d:
+                            init_streak += 1
+                        else:
+                            break
                 seg = _shortest_path_dijkstra(
-                    grid, rem, cur, cur_dir, targets, recent, max_t
+                    grid, rem, cur, cur_dir, targets, recent, max_t, init_streak
                 )
                 if not seg:
                     seg = _bfs_fallback(grid, cur, targets)
@@ -977,27 +968,27 @@ def build_animations(
 ) -> tuple[str, dict[tuple[int, int], str], str, str]:
     """Generate CSS animations, crop classes, live snake with turns & wiggle, and sparkle.
 
-    Adaptive cozy pacing (~170 ms per discrete tile step):
+    Adaptive 100 ms/tile rhythm (~10 tiles/sec):
       - Sweep phase: all active targets at STEP_SECONDS per tile.
-      - Exit + pause: 8 exit hops off the right border + 1.8s cleared field hold.
-      - Regrowth + wakeup: ~2.6s spring squash-and-stretch wave + 5-step left wakeup.
+      - Exit + pause: 8 exit hops off the right border + 1.4s cleared field hold.
+      - Regrowth + wakeup: ~2.2s spring squash-and-stretch wave + 5-step left wakeup.
     """
     n_steps = len(path)
     dt_sec = STEP_SECONDS
     sweep_sec = n_steps * dt_sec
     exit_steps = 8
     exit_sec = exit_steps * dt_sec
-    hold_sec = 1.8
-    grow_sec = 2.6
-    pre_sec = 5 * dt_sec + 0.35
+    hold_sec = 1.4
+    grow_sec = 2.2
+    pre_sec = 5 * dt_sec + 0.30
     loop_sec = round(sweep_sec + exit_sec + hold_sec + grow_sec + pre_sec, 2)
     loop_str = f"{loop_sec:.2f}".rstrip("0").rstrip(".") + "s"
 
     dt_pct = (dt_sec / loop_sec) * 100.0
     sweep_pct = (sweep_sec / loop_sec) * 100.0
     grow_start_pct = ((sweep_sec + exit_sec + hold_sec) / loop_sec) * 100.0
-    grow_span_pct = ((grow_sec - 0.65) / loop_sec) * 100.0
-    b_step_pct = (0.18 / loop_sec) * 100.0
+    grow_span_pct = ((grow_sec - 0.55) / loop_sec) * 100.0
+    b_step_pct = (0.14 / loop_sec) * 100.0
 
     path_index: dict[tuple[int, int], int] = {}
     for idx, cell in enumerate(path):
@@ -1043,7 +1034,7 @@ def build_animations(
         s1 = s0 + 18
         css_rules.append(
             f"@keyframes wb{wp}{{0%,{s0}%,{s1}%,100%{{transform:none}}{(s0+6)%100}%{{transform:translate(1px,0)}}}}"
-            f".wb{wp}{{animation:wb{wp} 3.8s steps(1,end) infinite}}"
+            f".wb{wp}{{animation:wb{wp} 3.2s steps(1,end) infinite}}"
         )
 
     # 3. Shared discrete position track: grass wakeup -> harvest path -> right-edge exit
@@ -1099,7 +1090,10 @@ def build_animations(
         px = PLOT_X + c * TILE
         py = PLOT_Y + r * TILE
 
-        pos_kf.append(f"{pct(p)}{{transform:translate({px}px,{py}px);opacity:1}}")
+        if i == 0:
+            pos_kf.append(f"{pct(p)}{{transform:translate({px}px,{py}px);opacity:1}}")
+        else:
+            pos_kf.append(f"{pct(p)}{{transform:translate({px}px,{py}px)}}")
 
         in_dir = vec_dir(pre_cells[-1], cell) if i == 0 else vec_dir(path[i - 1], cell)
         out_dir = vec_dir(path[-1], (c_last + 1, r_last)) if i == n_steps - 1 else vec_dir(cell, path[i + 1])
@@ -1143,7 +1137,7 @@ def build_animations(
     for e in range(1, exit_steps + 1):
         p = p_exit_base + (e - 1) * dt_pct
         ex = x_last_px + e * TILE
-        pos_kf.append(f"{pct(p)}{{transform:translate({ex}px,{y_last_px}px);opacity:1}}")
+        pos_kf.append(f"{pct(p)}{{transform:translate({ex}px,{y_last_px}px)}}")
         for rkf, prev_d in ((rot_head_kf, prev_head_deg), (rot_body_kf, prev_body_deg), (rot_tail_kf, prev_tail_deg)):
             if prev_d != 0:
                 rkf.append(f"{pct(p)}{{transform:rotate(0deg)}}")
@@ -1158,7 +1152,10 @@ def build_animations(
         p = 100.0 - steps_before_zero * dt_pct
         px = PLOT_X + pre_cell[0] * TILE
         py = PLOT_Y + pre_cell[1] * TILE
-        pos_kf.append(f"{pct(p)}{{transform:translate({px}px,{py}px);opacity:1}}")
+        if idx_k == 0:
+            pos_kf.append(f"{pct(p)}{{transform:translate({px}px,{py}px);opacity:1}}")
+        else:
+            pos_kf.append(f"{pct(p)}{{transform:translate({px}px,{py}px)}}")
 
         pre_in = vec_dir(pre_cells[max(0, idx_k - 1)], pre_cell) if idx_k > 0 else vec_dir(pre_cell, pre_cells[1])
         pre_out = vec_dir(pre_cell, pre_cells[idx_k + 1]) if idx_k + 1 < len(pre_cells) else vec_dir(pre_cell, path[0])
@@ -1241,7 +1238,7 @@ def build_animations(
             turn_els.append(f'<use href="#{tid}" class="{cls}"/>')
             slot_idx += 1
 
-    sp_frame_sec = max(0.08, dt_sec)
+    sp_frame_sec = max(0.06, dt_sec * 0.6)
     css_rules.append("@keyframes hd-on{0%{opacity:1}60%{opacity:0}80%{opacity:1}90%{opacity:0}}")
     css_rules.append("@keyframes hd-off{0%{opacity:0}60%{opacity:1}80%{opacity:0}90%{opacity:1}}")
     css_rules.append("@keyframes hd-bob{0%,100%{transform:none}50%{transform:translate(0px,7px) scale(1.07,0.94) translate(0px,-7px)}}")
@@ -1265,10 +1262,10 @@ def build_animations(
         f".rot{{animation-duration:{loop_str};animation-timing-function:steps(1,end);animation-iteration-count:infinite;transform-origin:7px 7px}}"
         ".r-h{animation-name:rh}.r-b{animation-name:rb,bv}.r-t{animation-name:rt}"
         f"{''.join(seg_delays)}"
-        ".hd-bob{animation:hd-bob 0.56s steps(1,end) infinite}"
-        ".tail-wag{animation:tail-wag 0.88s steps(1,end) infinite}"
-        ".hd-a{animation:hd-on 1.36s steps(1,end) infinite}"
-        ".hd-b{animation:hd-off 1.36s steps(1,end) infinite}"
+        ".hd-bob{animation:hd-bob 0.40s steps(1,end) infinite}"
+        ".tail-wag{animation:tail-wag 0.60s steps(1,end) infinite}"
+        ".hd-a{animation:hd-on 0.96s steps(1,end) infinite}"
+        ".hd-b{animation:hd-off 0.96s steps(1,end) infinite}"
         f".sp-wrap{{animation:pos-track {loop_str} steps(1,end) infinite}}"
         f".sp-vis{{animation:sp-vis {loop_str} steps(1,end) infinite}}"
         f".sp-a{{animation:sp1 {sp_frame_sec:.4f}s steps(1,end) infinite}}"
